@@ -1,6 +1,6 @@
 # 插件在线更新 · 使用与边界
 
-> **v0.6.16 · Windows x64 · 独立第三方插件。** 支持符合条件的在线更新和独立自身升级。官方npm／固定公共镜像与备用源计划经过原包比对、计划绑定和额外确认，不更改全局源配置；npmmirror下载只允许精确同包同版本路径单跳固定CDN。纯 JS 依赖插件按结构准入隔离代际，不保存版本白名单。可在诊断区为本更新器自己的下载设置本机代理，并对比直连／经代理的连通性。真实用户结果、隔离测试与未覆盖范围见[验证记录](<VERIFICATION.md>)。
+> **v0.6.19 · Windows x64 · 独立第三方插件。** 支持符合条件的在线更新和独立自身升级。官方npm／固定公共镜像与备用源计划经过原包比对、计划绑定和额外确认，不更改全局源配置；npmmirror下载只允许精确同包同版本路径单跳固定CDN。纯 JS 依赖插件按结构准入隔离代际，不保存版本白名单。可在诊断区为本更新器自己的下载设置本机代理，并对比直连／经代理的连通性。真实用户结果、隔离测试与未覆盖范围见[验证记录](<VERIFICATION.md>)。
 
 ## 使用流程
 
@@ -55,7 +55,7 @@ WSL 准入、schema4、原包证明及未知结果保护见[结构准入说明](
 
 # Plugin online updates · Usage and boundaries
 
-> **v0.6.16 · Windows x64 · Independent third-party plugin.** Supports eligible online updates and separate self-update. The standard channel requires only a public source, verified target bytes and a verified rollback archive; declaration, peer and preset differences are verified after installation. Official npm, the fixed public mirror and public fallback plans require archive comparison, plan binding and additional consent without changing global registry settings. npmmirror permits one exact package/version redirect to its fixed CDN. Isolated pure-JS dependency generations are admitted by structure, not by a stored version pair, and ranges the verified installed closure cannot satisfy are downloaded from public npm and embedded. The diagnostics section offers an optional loopback-only proxy for this updater's own downloads with direct/proxied connectivity checks. User results, isolated tests and verification limits are recorded separately in [Verification](<VERIFICATION.md>).
+> **v0.6.19 · Windows x64 · Independent third-party plugin.** Supports eligible online updates and separate self-update. The standard channel requires only a public source, verified target bytes and a verified rollback archive; declaration, peer and preset differences are verified after installation. Official npm, the fixed public mirror and public fallback plans require archive comparison, plan binding and additional consent without changing global registry settings. npmmirror permits one exact package/version redirect to its fixed CDN. Isolated pure-JS dependency generations are admitted by structure, not by a stored version pair, and ranges the verified installed closure cannot satisfy are downloaded from public npm and embedded. The diagnostics section offers an optional loopback-only proxy for this updater's own downloads with direct/proxied connectivity checks. User results, isolated tests and verification limits are recorded separately in [Verification](<VERIFICATION.md>).
 
 **Check all updates → select eligible compatible stable releases → Update selected → review and confirm → inspect per-plugin results.**
 

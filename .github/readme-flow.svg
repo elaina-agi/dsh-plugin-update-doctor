@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="108" viewBox="0 0 720 108" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">插件在线更新：检查、确认、核验</title>
+  <desc id="desc">先检查是否有可更新版本，再确认更新，最后逐项核验结果。</desc>
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="720" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#12243C"/>
+      <stop offset=".56" stop-color="#152637"/>
+      <stop offset="1" stop-color="#13333A"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="719" height="107" rx="17" fill="url(#surface)" stroke="#45657B"/>
+  <path d="M218 54h40m-6-6 6 6-6 6m212-6h40m-6-6 6 6-6 6" stroke="#7E9CB2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="25" y="30" width="48" height="48" rx="12" fill="#203B59" stroke="#446991" stroke-width="1"/>
+    <circle cx="47" cy="52" r="7.5" stroke="#A6CCF9"/>
+    <path d="m52.5 57.5 6 6" stroke="#A6CCF9"/>
+    <rect x="281" y="30" width="48" height="48" rx="12" fill="#203C52" stroke="#466C86" stroke-width="1"/>
+    <path d="M305 43v13m-5-5 5 5 5-5m-15 4v7h20v-7" stroke="#B2DEEF"/>
+    <rect x="527" y="30" width="48" height="48" rx="12" fill="#21484A" stroke="#4B7778" stroke-width="1"/>
+    <path d="M551 42.5l9 3.4v7.3c0 5.3-3.4 9.2-9 12.3-5.6-3.1-9-7-9-12.3v-7.3l9-3.4z" stroke="#A5E4D8"/>
+    <path d="m547.5 53.3 2.5 2.7 4.8-5" stroke="#A5E4D8"/>
+  </g>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, system-ui, sans-serif" font-size="24" font-weight="700" fill="#F1F7FD">
+    <text x="91" y="70">检查版本</text>
+    <text x="347" y="70">确认更新</text>
+    <text x="593" y="70">核验结果</text>
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="10" letter-spacing="1.2" fill="#ACCAE0">
+    <text x="91" y="45">STEP 01</text>
+    <text x="347" y="45">STEP 02</text>
+    <text x="593" y="45">STEP 03</text>
+  </g>
+</svg>

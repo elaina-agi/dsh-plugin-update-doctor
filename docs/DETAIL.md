@@ -1,6 +1,6 @@
 # 插件在线更新 · 使用与边界
 
-> **v0.5.11 · Windows x64 · 独立第三方插件。** 支持符合条件的在线更新和独立自身升级。官方npm／固定公共镜像与备用源计划经过原包比对、计划绑定和额外确认，不更改全局源配置；npmmirror下载只允许精确同包同版本路径单跳固定CDN。纯 JS 依赖插件按结构准入隔离代际，不保存版本白名单。真实用户结果、隔离测试与未覆盖范围见[验证记录](<VERIFICATION.md>)。
+> **v0.6.16 · Windows x64 · 独立第三方插件。** 支持符合条件的在线更新和独立自身升级。官方npm／固定公共镜像与备用源计划经过原包比对、计划绑定和额外确认，不更改全局源配置；npmmirror下载只允许精确同包同版本路径单跳固定CDN。纯 JS 依赖插件按结构准入隔离代际，不保存版本白名单。可在诊断区为本更新器自己的下载设置本机代理，并对比直连／经代理的连通性。真实用户结果、隔离测试与未覆盖范围见[验证记录](<VERIFICATION.md>)。
 
 ## 使用流程
 
@@ -20,6 +20,7 @@
 - **旧普通 Doctor 归档**：只对匹配记录、身份和字节核验通过的安装，经独立确认从npm重装同版本；不是升级或任意本地来源迁移。自身、WSL、Git／链接来源不适用。
 - **JS依赖**：0.6.0 起标准通道不再因依赖或 peer 声明变化预拒绝；公开源与新旧归档字节核验通过后交给官方更新，装后按新清单核验实际解析树（拒绝原生字节、非法来源与安装脚本范围），不通过自动回滚。`!!js` 停用声明作为惰性 YAML 数据解析，不执行。原生依赖、宿主运行时接管和安装脚本仍拒绝。
 - **公共镜像**：限固定 `registry.npmmirror.com` 的已审查路径，与官方同版本归档比对，额外确认来源风险，不偷偷修改Host配置。普通更新和自身升级的来源规则分别核验。
+- **本地 HTTP 代理（0.6.16）**：可在诊断区为**本更新器自己的下载**设置一个本机 http 代理（仅 `127.0.0.1`／`::1`／`localhost`，不支持 SOCKS、https 代理或凭据），并提供直连/经代理两段连通性测试。它不改变宿主插件管理器与 pnpm 的网络设置，因此不加速安装与重载；设置存于本插件缓存，不上传。
 - **WSL**：新版不再仅限固定版本名单或固定行集合，需公开原包与代际打包契约检查；已隔离验证 `0.26.2 → 0.29.0` 的生产代际更新和预准备旧包恢复；本机用户随后在真实面板完成升级，日志applied、代际与资源核验通过，Host16/16active，保留旧资源。0.6.0 起行集合、`!!js` 表达式与导出键集合不再逐版本审查，核心供应者抑制与服务接管仍受保护。来源仍为本地归档，不伪装npm，也不恢复内置Versions资格；已有会话可能保留旧预设，真实发行版任务连续性未全面验收。
 - **更新器自身**：单独核对并确认官方Host交接。npm官方、固定公共镜像、固定公开GitHub完整提交各有独立限制；GitHub主分支HEAD不是签名Release。安装和恢复均可能失败。
 - **官方详情扩展**：由本更新器提供独立归档检查和打开面板入口，仅只读检查／导航，不替代内置Versions，不直接安装。
@@ -54,7 +55,7 @@ WSL 准入、schema4、原包证明及未知结果保护见[结构准入说明](
 
 # Plugin online updates · Usage and boundaries
 
-> **v0.6.9 · Windows x64 · Independent third-party plugin.** Supports eligible online updates and separate self-update. The standard channel requires only a public source, verified target bytes and a verified rollback archive; declaration, peer and preset differences are verified after installation. Official npm, the fixed public mirror and public fallback plans require archive comparison, plan binding and additional consent without changing global registry settings. npmmirror permits one exact package/version redirect to its fixed CDN. Isolated pure-JS dependency generations are admitted by structure, not by a stored version pair, and ranges the verified installed closure cannot satisfy are downloaded from public npm and embedded. User results, isolated tests and verification limits are recorded separately in [Verification](<VERIFICATION.md>).
+> **v0.6.16 · Windows x64 · Independent third-party plugin.** Supports eligible online updates and separate self-update. The standard channel requires only a public source, verified target bytes and a verified rollback archive; declaration, peer and preset differences are verified after installation. Official npm, the fixed public mirror and public fallback plans require archive comparison, plan binding and additional consent without changing global registry settings. npmmirror permits one exact package/version redirect to its fixed CDN. Isolated pure-JS dependency generations are admitted by structure, not by a stored version pair, and ranges the verified installed closure cannot satisfy are downloaded from public npm and embedded. The diagnostics section offers an optional loopback-only proxy for this updater's own downloads with direct/proxied connectivity checks. User results, isolated tests and verification limits are recorded separately in [Verification](<VERIFICATION.md>).
 
 **Check all updates → select eligible compatible stable releases → Update selected → review and confirm → inspect per-plugin results.**
 
@@ -68,6 +69,7 @@ DSH is not automatically closed or restarted. New steps are deferred during ordi
 - Only identified, byte-verified older Doctor archives may migrate back to npm at the **same version**, after independent confirmation. Arbitrary local, Git, linked, self and WSL installations are not migrated.
 - JS dependency, peer and preset changes are no longer refused up front by the standard channel: the public target archive is byte-verified, the previous archive is kept as a verified rollback, and the installed tree is inspected against the new manifest afterwards. Native bytes, Host runtime takeover and install scripts remain refused. Declarative `!!js` values are parsed as inert data, never executed.
 - Fixed public-mirror paths require canonical archive comparison and additional source-risk consent. Host registry configuration is not silently changed; normal and self-update policies differ.
+- The diagnostics section can point this updater's own downloads at a loopback `http://` proxy, with direct and proxied connectivity checks. The Host manager and pnpm keep their own networking, so installation and reload are not accelerated; the setting stays in this plugin's cache and is never uploaded.
 - WSL candidates use public archive and generation packaging inspection instead of a fixed version allowlist or a pinned declaration contract. Production `0.26.2 → 0.29.0` generation update and preprepared old-package restoration passed in an owned isolated Host. The subsequent user-confirmed local upgrade also passed, with applied logs, resource/generation checks and 16/16 active Host rows. Old resources remain, source remains a local archive, and built-in Versions identity is not falsified. Existing sessions may retain old presets; real distro task continuity is not fully verified.
 - Self-update is confirmed separately under its npm, fixed public-mirror or fixed full-commit GitHub policy. GitHub main HEAD is not a signed Release; installation and restoration may fail.
 - The detail-page extension is a separate Doctor-owned archive check/navigation entry, not built-in Versions or an installer.

@@ -1,0 +1,388 @@
+{
+  "name": "dsh-owned-html-shape-proof",
+  "from": "1.0.0",
+  "to": "1.1.0",
+  "status": "old-to-new-staged-installed-and-running",
+  "electron": "44.7.0",
+  "node": "24.21.0",
+  "pid": 34188,
+  "steps": [
+    {
+      "label": "boot-stock-host",
+      "status": "complete",
+      "ms": 1430
+    },
+    {
+      "label": "official-manager-install-owned-old-archive",
+      "status": "complete",
+      "ms": 5567
+    },
+    {
+      "label": "read-old-host-namespace-and-exercise-html-stack",
+      "status": "complete",
+      "ms": 17
+    },
+    {
+      "label": "inspect-pair-using-real-dependency-closure",
+      "status": "complete",
+      "ms": 8020
+    },
+    {
+      "label": "stage-and-reopen-target-and-recovery",
+      "status": "complete",
+      "ms": 6644
+    },
+    {
+      "label": "official-manager-remove-owned-old-bundle",
+      "status": "complete",
+      "ms": 986
+    },
+    {
+      "label": "official-manager-install-derived-target",
+      "status": "complete",
+      "ms": 4452
+    },
+    {
+      "label": "verify-new-host-namespace-original-bytes-and-routes",
+      "status": "complete",
+      "ms": 1295
+    }
+  ],
+  "rootSources": {
+    "1.0.0": {
+      "provenance": "owned-synthetic-not-published",
+      "sha256": "0623fdca7838eac097dd4f2443293a1f25e0924485900a317af14b4613767a72",
+      "integrity": "sha512-O7OIGtnx8JHucAT99hYJJY6A6XDwMtJndxrkvB0rmGIeh1OrJ75Pf2Q92xc4FrpCOdLi/j1j/H5KaFMz3nBz6Q==",
+      "host": "host/entry.js",
+      "hostSha256": "f3a4637c8428a43b92aaa02ff81df70010f77443af13fabd8d09337548fc0387",
+      "patch": "bundle.yml",
+      "dependencies": {
+        "cheerio": "1.0.0",
+        "turndown": "7.2.0",
+        "@joplin/turndown-plugin-gfm": "1.0.62"
+      },
+      "exports": {
+        ".": "./host/entry.js",
+        "./package.json": "./package.json"
+      },
+      "bin": null
+    },
+    "1.1.0": {
+      "provenance": "owned-synthetic-not-published",
+      "sha256": "59bd3b4c2813b39e97fcd404520464da754e5ef6c49eb158add04912634e5ab1",
+      "integrity": "sha512-QzA5ObhA3JkMqirgVf1zeB67b5iGIHnsxxxpAcspTX7SRRHzXintGQTENcj9m+bgPooWq+ESMh/ZNQx6Zt9VHA==",
+      "host": "dist/backend/runtime.mjs",
+      "hostSha256": "ca220b42773325137c943e533e91155f634b106977f1f697abeb94f1a3d47c02",
+      "patch": "config/releases/host.yml",
+      "dependencies": {
+        "cheerio": "1.0.0",
+        "turndown": "^7.2.0",
+        "@joplin/turndown-plugin-gfm": "1.0.62",
+        "escape-html": "1.0.3"
+      },
+      "exports": {
+        ".": {
+          "types": "./dist/backend/runtime.d.ts",
+          "import": "./dist/backend/runtime.mjs",
+          "default": "./dist/backend/fallback.mjs"
+        },
+        "./package.json": "./package.json",
+        "./format/*": {
+          "node": "./dist/format/*.mjs",
+          "default": "./dist/format/*.mjs"
+        }
+      },
+      "bin": {
+        "owned-html-shape": "tools/html-shape.cjs"
+      }
+    }
+  },
+  "dependencies": [
+    {
+      "name": "@joplin/turndown-plugin-gfm",
+      "version": "1.0.62",
+      "sha256": "44a7331168979574192a87965445209be41f51e2743b5f015deaf0d7187a7844",
+      "integrity": "sha512-Ts7cZ0Y9rIRgNkPtpXYB3BVjjSP2eeWzrPnQvJgNTC+FpopSjoaYjLQvPcEj1d6JcTMegnYoZK98/WJhm02Uaw==",
+      "files": 4
+    },
+    {
+      "name": "@mixmark-io/domino",
+      "version": "2.2.0",
+      "sha256": "b829bcca09544649f6432020dd6915b6fb054154d7a77eb6f8b3fb1f4165afec",
+      "integrity": "sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==",
+      "files": 1023
+    },
+    {
+      "name": "boolbase",
+      "version": "1.0.0",
+      "sha256": "69628ff8092c5ff940ea4a0f29da98d520615bae138755c9e059033606c6caa8",
+      "integrity": "sha512-JZOSA7Mo9sNGB8+UjSgzdLtokWAky1zbztM3WRLCbZ70/3cTANmQmOdR7y2g+J0e2WXywy1yS468tY+IruqEww==",
+      "files": 3
+    },
+    {
+      "name": "cheerio-select",
+      "version": "2.1.0",
+      "sha256": "1c5698cb10db7ca73253a401309d0e758ec379caa088613836bebdb950d6c4cf",
+      "integrity": "sha512-9v9kG0LvzrlcungtnJtpGNxY+fzECQKhK4EGJX2vByejiMX84MFNQw4UxPJl3bFbTMw+Dfs37XaIkCwTZfLh4g==",
+      "files": 28
+    },
+    {
+      "name": "cheerio",
+      "version": "1.0.0",
+      "sha256": "5f2be2dcb6edb70d6b166d4e7c591597257997977609e8eff19b3f0b048c1a58",
+      "integrity": "sha512-quS9HgjQpdaXOvsZz82Oz7uxtXiy6UIsIQcpBj7HRw2M63Skasm9qlDocAM7jNuaxdhpPU7c4kJN+gA5MCu4ww==",
+      "files": 243
+    },
+    {
+      "name": "css-select",
+      "version": "5.2.2",
+      "sha256": "ab3c2a9c47abc354e4bb539f66746da87c80ed9e9623f4b0940147d0a1b2ae75",
+      "integrity": "sha512-TizTzUddG/xYLA3NXodFM0fSbNizXjOKhqiQQwvhlspadZokn1KDy0NZFS0wuEubIYAV5/c1/lAr0TaaFXEXzw==",
+      "files": 116
+    },
+    {
+      "name": "css-what",
+      "version": "6.2.2",
+      "sha256": "275ef51d6c04b5f6e2441d73fa3503c5ac525cd82ef4ca55f022eeacaf227ab0",
+      "integrity": "sha512-u/O3vwbptzhMs3L1fQE82ZSLHQQfto5gyZzwteVIEyeaY5Fc7R4dapF/BvRoSYFeqfBk4m0V1Vafq5Pjv25wvA==",
+      "files": 27
+    },
+    {
+      "name": "dom-serializer",
+      "version": "2.0.0",
+      "sha256": "e34511f144fc6b34ce536bd60fb1ed27dd965f07a7c317407e79dd6be9e8f399",
+      "integrity": "sha512-wIkAryiqt/nV5EQKqQpo3SToSOV9J0DnbJqwK7Wv/Trc92zIAYZ4FlMu+JPFW1DfGFt81ZTCGgDEabffXeLyJg==",
+      "files": 16
+    },
+    {
+      "name": "domelementtype",
+      "version": "2.3.0",
+      "sha256": "c67164b4a994eaeaecbd968c2e5e5415407ae6fb4486bbb470594154e25feb45",
+      "integrity": "sha512-OLETBj6w0OsagBwdXnPdN0cnMfF9opN69co+7ZrbfPGrdpPVNBUj02spi6B1N7wChLQiPn4CSH/zJvXw56gmHw==",
+      "files": 10
+    },
+    {
+      "name": "domhandler",
+      "version": "5.0.3",
+      "sha256": "f3952abb7e2635d8e942822d68cfb1fdaba61148d17a1a5692bdd163d6ca4784",
+      "integrity": "sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==",
+      "files": 16
+    },
+    {
+      "name": "domutils",
+      "version": "3.2.2",
+      "sha256": "272918a13e7e093ddc983666954164e098fb2443f06f476f34bf47005e12c140",
+      "integrity": "sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==",
+      "files": 68
+    },
+    {
+      "name": "encoding-sniffer",
+      "version": "0.2.1",
+      "sha256": "d580036bfae2f47c1acb11c49f69d93bbed690e1b899219cb63998f516cd7176",
+      "integrity": "sha512-5gvq20T6vfpekVtqrYQsSCFZ1wEg5+wW0/QaZMWkFr6BqD3NfKs0rLCx4rrVlSWJeZb5NBJgVLswK/w2MWU+Gw==",
+      "files": 23
+    },
+    {
+      "name": "entities",
+      "version": "4.5.0",
+      "sha256": "6b0c60f7351a0b65bb1fc8dbb9299f09e7ecf6d89103d0651bf369e6f463a632",
+      "integrity": "sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==",
+      "files": 68
+    },
+    {
+      "name": "entities",
+      "version": "6.0.1",
+      "sha256": "a4de957ab0852f6c91eae59a6000ced5a25a04f0b6e1c3062fbad732a6b5479d",
+      "integrity": "sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==",
+      "files": 86
+    },
+    {
+      "name": "escape-html",
+      "version": "1.0.3",
+      "sha256": "a101155c3cbdfb1e4f98f2f83c8b5e392db6accfa606df0eba8b87a5762b0366",
+      "integrity": "sha512-NiSupZ4OeuGwr68lGIeym/ksIZMJodUGOSCZ/FSnTxcrekbvqrgdUxlJOMpijaKZVjAJrWrGs/6Jy8OMuyj9ow==",
+      "files": 4
+    },
+    {
+      "name": "htmlparser2",
+      "version": "9.1.0",
+      "sha256": "8330a6b3aeb72422ae7eaa3952dc48543ac3d906ca88ad24ea4369480f13575e",
+      "integrity": "sha512-5zfg6mHUoaer/97TxnGpxmbR7zJtPwIYFMZ/H5ucTlPZhKvtum05yiPK3Mgai3a0DyVxv7qYqoweaEd2nrYQzQ==",
+      "files": 36
+    },
+    {
+      "name": "iconv-lite",
+      "version": "0.6.3",
+      "sha256": "7127ec148f994f031eff658a50dc0629f6010775a8202213b0526ec5e30fc8f4",
+      "integrity": "sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw==",
+      "files": 33
+    },
+    {
+      "name": "nth-check",
+      "version": "2.1.1",
+      "sha256": "45dc0a2bc34205656c0fbe8374c725c04b71b40e739b74c9fc763480c8063642",
+      "integrity": "sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==",
+      "files": 28
+    },
+    {
+      "name": "parse5-htmlparser2-tree-adapter",
+      "version": "7.1.0",
+      "sha256": "6655e09d2e9afce36a2a41c01c4114f836032f5b6cf1cac137cd8ae5a6ca96fb",
+      "integrity": "sha512-ruw5xyKs6lrpo9x9rCZqZZnIUntICjQAd0Wsmp396Ul9lN/h+ifgVV1x1gZHi8euej6wTfpqX8j+BFQxF0NS/g==",
+      "files": 8
+    },
+    {
+      "name": "parse5-parser-stream",
+      "version": "7.1.2",
+      "sha256": "703cb6bc8ac15575f5c485077fc05f68853ad723a42613737818d5496aeaa7de",
+      "integrity": "sha512-JyeQc9iwFLn5TbvvqACIF/VXG6abODeB3Fwmv/TGdLk2LfbWkaySGY72at4+Ty7EkPZj854u4CrICqNk2qIbow==",
+      "files": 8
+    },
+    {
+      "name": "parse5",
+      "version": "7.3.0",
+      "sha256": "9316ca7af41da9e85071b62b9605aa0a6aaeb0463f833c29e7a331e7898f0420",
+      "integrity": "sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==",
+      "files": 64
+    },
+    {
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "sha256": "78812f65ae3b98071ce1c9bacbe0666f4220d0b2753c2a11530eb27df440a3b3",
+      "integrity": "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==",
+      "files": 7
+    },
+    {
+      "name": "turndown",
+      "version": "7.2.0",
+      "sha256": "8d672e2c3b973597d9390a95126ca8aa6d7c8a6073d57e7124442178a25796a6",
+      "integrity": "sha512-eCZGBN4nNNqM9Owkv9HAtWRYfLA4h909E/WGAWWBpmB275ehNhZyk87/Tpvjbp0jjNl9XwCsbe6bm6CqFsgD+A==",
+      "files": 10
+    },
+    {
+      "name": "undici",
+      "version": "6.29.1",
+      "sha256": "29c4b8e0b2d86cb8795571c1959012ce057a14ecfd34858335f47c31e770a04f",
+      "integrity": "sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==",
+      "files": 176
+    },
+    {
+      "name": "whatwg-encoding",
+      "version": "3.1.1",
+      "sha256": "86295e4f0565d4d0de730180dcc32ccf8c4a001831d361a1493b4e9a25e5c8d3",
+      "integrity": "sha512-6qN4hJdMwfYBtE3YBTTHhoeuUrDBPZmbQaxWAqSALV/MeEnR5z1xd8UKud2RAkFoPkmB+hli1TZSnyi84xz1vQ==",
+      "files": 6
+    },
+    {
+      "name": "whatwg-mimetype",
+      "version": "4.0.0",
+      "sha256": "d1618a0f551c0b9d770f9ae15b54313956713d1430298e59dfc4f5d4b4bb5183",
+      "integrity": "sha512-QaKxh0eNIi2mE9p2vEdzfagOKHCcj1pJ56EEHGQOVxp8r9/iszLUUV7v89x9O1p/T+NlTM5W7jW6+cz4Fq1YVg==",
+      "files": 8
+    }
+  ],
+  "dsh": "0.2.2-rc.5",
+  "structuralSelection": true,
+  "baseline": {
+    "application": "applied",
+    "source": "file:dsh-owned-html-shape-proof-1.0.0.tgz",
+    "activeRows": 1,
+    "runtime": {
+      "marker": "1.0.0:host/entry.js",
+      "modulePath": "host/entry.js",
+      "namespaceExact": true,
+      "sideEffectActive": true,
+      "title": "Owned HTML proof",
+      "markdown": "Owned HTML proof\n================\n\n~~old~~ [link](https://example.org/proof)",
+      "dependencyEntryPaths": {
+        "cheerio": "cheerio/dist/esm/index.js",
+        "turndown": "turndown/lib/turndown.cjs.js",
+        "@joplin/turndown-plugin-gfm": "@joplin/turndown-plugin-gfm/lib/turndown-plugin-gfm.cjs.js"
+      }
+    }
+  },
+  "admission": {
+    "name": "dsh-owned-html-shape-proof",
+    "from": "1.0.0",
+    "to": "1.1.0",
+    "registry": "https://registry.npmjs.org",
+    "contractDigest": "c7760bec18f18a7e1bf658e4f3144265a3e5e26f33ac2e17cca26db6bc8bf6f4",
+    "previousSha256": "0623fdca7838eac097dd4f2443293a1f25e0924485900a317af14b4613767a72",
+    "nextSha256": "59bd3b4c2813b39e97fcd404520464da754e5ef6c49eb158add04912634e5ab1",
+    "status": "download-required",
+    "closureDigest": "4aadef137bb5a0501c96f842a0487253c05621d851e346223a4bcc8a1bbbddf3",
+    "closurePackages": 1
+  },
+  "stage": {
+    "policy": "isolated-js-v1",
+    "routePolicy": 2,
+    "closure": {
+      "digest": "4aadef137bb5a0501c96f842a0487253c05621d851e346223a4bcc8a1bbbddf3",
+      "packages": 1,
+      "bytes": 1917
+    },
+    "archiveSha256": "9e00ba39cb6a6cd7c9da1db46ce3ebf44a8fe896020ba988fc1cf1e98fb3892d",
+    "recoveryArchiveSha256": "7b6fc8ca4bc6ab5979cc2c54bd4ddfbe77b6d39b36f2ece2bf216a451b036ed1",
+    "recoveryReopened": true,
+    "generation": "g/6e810e5239da49c8b1da6e0e49c1e1d2",
+    "recoveryGeneration": "g/4120215409c0468e9701b5f0f332d74a",
+    "dependencyEvidence": {
+      "digest": "7f549c3b971dfe1e39ada1ea0524669e9f2138f5b94c342b1e1966b212470043",
+      "publicProofDigest": "668afd75bdf2fa689fc5099fc3043d7afdf472b0999038266bc518d1fc399183",
+      "topDigest": "c649c23f53f5341e7fd56d2b1b4d21891110c8bd1faf3057fc632a3db0b519e4",
+      "layoutDigest": "100a7367e89090b0dc345b412b46c9a350d5c9cfd62dd30267f00d4c8d5b50ff",
+      "packageCount": 26,
+      "fileCount": 2119
+    }
+  },
+  "oldNamespaceUnchangedDuringStaging": true,
+  "removed": "applied",
+  "target": {
+    "application": "applied",
+    "source": "file:isolated-stage/b824210a-06af-41ac-8119-fbe2f48dd0a9/package.tgz",
+    "activeRows": 1,
+    "installedBytes": {
+      "verified": true,
+      "files": 2129,
+      "inventoryDigest": "73dac7525aced35a4bfe5ac2e00320e27c6fa71b2bf92706b7f5052e1c33dbe1"
+    },
+    "productionNamespaceVerifier": true,
+    "runtime": {
+      "marker": "1.1.0:dist/backend/runtime.mjs",
+      "modulePath": "g/6e810e5239da49c8b1da6e0e49c1e1d2/dist/backend/runtime.mjs",
+      "namespaceExact": true,
+      "sideEffectActive": true,
+      "title": "Owned HTML proof",
+      "markdown": "Owned HTML proof\n================\n\n~~old~~ [link](https://example.org/proof)",
+      "escaped": "new:&lt;tag&gt; &amp; &quot;quoted&quot;",
+      "dependencyEntryPaths": {
+        "cheerio": "cheerio/dist/esm/index.js",
+        "turndown": "turndown/lib/turndown.cjs.js",
+        "@joplin/turndown-plugin-gfm": "@joplin/turndown-plugin-gfm/lib/turndown-plugin-gfm.cjs.js",
+        "escape-html": "escape-html/index.js"
+      }
+    },
+    "routes": {
+      "main": "g/6e810e5239da49c8b1da6e0e49c1e1d2/dist/backend/runtime.mjs",
+      "exports": {
+        ".": {
+          "types": "./g/6e810e5239da49c8b1da6e0e49c1e1d2/dist/backend/runtime.d.ts",
+          "import": "./g/6e810e5239da49c8b1da6e0e49c1e1d2/dist/backend/runtime.mjs",
+          "default": "./g/6e810e5239da49c8b1da6e0e49c1e1d2/dist/backend/fallback.mjs"
+        },
+        "./package.json": "./package.json",
+        "./format/*": {
+          "node": "./g/6e810e5239da49c8b1da6e0e49c1e1d2/dist/format/*.mjs",
+          "default": "./g/6e810e5239da49c8b1da6e0e49c1e1d2/dist/format/*.mjs"
+        }
+      },
+      "bin": {
+        "owned-html-shape": "./g/6e810e5239da49c8b1da6e0e49c1e1d2/tools/html-shape.cjs"
+      },
+      "patch": "./g/6e810e5239da49c8b1da6e0e49c1e1d2/config/releases/host.yml",
+      "directBinOutput": "owned HTML sample bin 1.1.0",
+      "originalHostBytes": true
+    }
+  },
+  "hostDisposed": true
+}

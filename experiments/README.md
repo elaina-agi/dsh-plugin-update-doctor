@@ -1,5 +1,16 @@
 # Real online-update experiment (isolated DSH 0.2.2-rc.3)
 
+## Running these scripts
+
+`run-real-plugin-*.ps1` need the DSH runtime's `node` and `pnpm`, which live outside this repository. Pass the directory or set the environment variable; nothing personal is stored in the scripts:
+
+```powershell
+$env:DSH_NODE_RUNTIME = '<dsh runtime dependencies>'   # contains node\bin and pnpm\bin
+.\run-real-plugin-upgrade.ps1
+# or
+.\run-real-plugin-upgrade.ps1 -RuntimeDir '<dsh runtime dependencies>'
+```
+
 ## Verified
 
 `run-online-proof.ps1` launches the installed Electron executable with `ELECTRON_RUN_AS_NODE=1` and `--expose-internals`. It uses the real installed Cordis, Loader, AppBoot, RuntimeResolution, HMR and PluginManager. It creates a unique temporary DSH_HOME/profile and local tarballs for a fake plugin. No user desktop/WSL configuration is touched and no replacement GUI is launched.

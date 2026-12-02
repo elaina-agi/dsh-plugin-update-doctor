@@ -1,6 +1,9 @@
+param([string]$RuntimeDir = $env:DSH_NODE_RUNTIME)
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($RuntimeDir)) { throw 'Pass -RuntimeDir <dsh runtime dependencies> or set DSH_NODE_RUNTIME; it must contain node\bin\node.exe and pnpm\bin\pnpm.mjs' }
+if (-not (Test-Path -LiteralPath $RuntimeDir -PathType Container)) { throw 'The -RuntimeDir directory does not exist' }
+$runtime = $RuntimeDir
 $taskRoot = Split-Path $PSScriptRoot -Parent
-$runtime = 'C:\Users\Flyking\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies'
 $runner = Join-Path $PSScriptRoot 'real-plugin-batch-update-runner.mjs'
 if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) { throw 'Expected owned runner is absent' }
 if (-not $env:DSH_NODE_EXECUTABLE -or $env:DSH_INSTALL_DIR -notlike '*app.asar*') { throw 'Installed Electron runtime is absent' }

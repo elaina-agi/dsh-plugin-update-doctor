@@ -34,7 +34,7 @@ test('README is a current quick start and links to the preserved verification hi
  assert(!/(?:^|\n)#{1,6}\s+v?\d+\.\d+\.\d+|16\/16|0\.26\.2\s*→\s*0\.29\.0/u.test(main),'historical releases and individual run results belong in the verification notes');
  for(const [file,text]of [['docs/VERIFICATION.md',verification],['docs/WSL_STRUCTURAL_0_5_3.md',wsl]]){assert(text.includes('0.29.0'),file);assert(text.includes('16/16'),file);}
  assert(verification.includes('第二台设备尚未实测'));assert(detail.includes('行集合、`!!js` 表达式与导出键集合不再逐版本审查'));assert(windows.includes('真实网络fallback切换'));
- assert(requirements.includes('DSH实际执行插件的Node ≥24'));assert(requirements.includes('.NET Framework 4.x'));assert(requirements.includes('不需要C#编译器'));assert(requirements.includes('诊断未知并不是所有路线的统一硬阻断'));assert(requirements.includes('历史验收包不被覆盖'));assert(!/Flyking|C:[\\/]/.test(requirements));
+ assert(requirements.includes('DSH实际执行插件的Node ≥24'));assert(requirements.includes('.NET Framework 4.x'));assert(requirements.includes('不需要C#编译器'));assert(requirements.includes('诊断未知并不是所有路线的统一硬阻断'));assert(requirements.includes('历史验收包不被覆盖'));assert(!/C:[\\/]|\\\\Users\\\\/.test(requirements));
  assert(verification.includes('22:12:13–22:12:29'));assert(verification.includes('没有触发旧版恢复'));assert(windows.includes('0.5.4来源修复'));assert(windows.includes('0.5.1阶段已实现的路径（历史）'));assert(windows.includes('完整依赖本地代际路线'));
  assert(detail.includes('第二台设备'));assert(detail.includes('.NET Framework 4.x'));assert(!detail.includes('真实用户升级和新界面浏览器交互尚未验收'));
  for(const file of ['docs/RELEASE_NOTES_0_5_1.md','docs/RELEASE_REVIEW_0_5_1.md'])assert((await read(file)).includes('历史快照'));

@@ -13,6 +13,14 @@
   },
   "type": "module",
   "description": "Check for updates, update eligible plugins in batches, and diagnose failures in DeepSeek Harness on Windows x64.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "plugin-update",
+    "plugin-manager",
+    "windows"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

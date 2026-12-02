@@ -88,6 +88,21 @@ test('the first render keeps only the list, progress, results and a closed diagn
     assert(limitationsInside, 'limitations stay inside diagnostics');
 });
 
+test('the diagnostics section carries one localized feedback entry pointing at the issue tracker', async () => {
+    const { tree } = await renderPanel({ snapshot: { profile: 'desktop', runtimeVersion: '0.2.2-rc.5', bundles: [], history: [] } });
+    const diagnostics = find(tree, node => node.type === 'details' && node.props['data-testid'] === 'pud-diagnostics');
+    assert(diagnostics, 'the diagnostics section exists');
+    const link = find(tree, node => node.type === 'a' && node.props.href === 'https://github.com/elaina-agi/dsh-plugin-update-doctor/issues');
+    assert(link, 'the feedback link exists');
+    assert.equal(link.props.target, '_blank');
+    assert.equal(link.props.rel, 'noreferrer noopener');
+    assert(descendants(diagnostics).includes(link), 'the link stays inside diagnostics, off the normal reading path');
+    assert(text(link).includes('诊断 JSON'), 'the link label is localized');
+    const note = find(tree, node => node.props['data-testid'] === 'pud-feedback');
+    assert(note && text(note).includes('无法安全更新'), 'the note says when to use it');
+    assert.equal(descendants(tree).filter(node => node.type === 'a' && node.props.href?.includes('/issues')).length, 1, 'exactly one feedback entry is rendered');
+});
+
 test('each row shows one short status before the evidence disclosure', async () => {
     const { tree } = await renderPanel({
         snapshot: { profile: 'desktop', runtimeVersion: '0.2.2-rc.5', bundles: [bundle('dsh-union-search', '0.10.25'), bundle('dsh-plugin-wsl-env', '0.29.0', { sourceKind: 'local' })], history: [] },

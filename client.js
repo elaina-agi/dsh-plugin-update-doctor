@@ -26,6 +26,7 @@ window.__ModuleLoader__.load({
       copyReport: 'Copy error report', copyReportAll: 'Copy diagnostics report', reportCopied: 'Diagnostic report copied to the clipboard', reportFailed: 'Could not copy automatically. Select the JSON below and copy it manually.', showReport: 'Report JSON (select and copy)', reportHint: 'Paste this JSON with your feedback; it contains versions, error codes and sanitized messages, not your files.',
       'reason.wsl-declaration-review-required': 'The new version adds a declaration expression that has not been reviewed.', 'reason.wsl-structure-changed': 'The new version changes the rows or core overrides this plugin declares.', 'reason.wsl-foreign-preset-module': 'The new version loads a module outside this plugin or the shipped DSH packages.',
       restartPending: 'Waiting for the next DSH start to finish this update', restartApplied: 'Finished after the restart', restartRolledBack: 'Rolled back after the restart', restartUnknown: 'The restart verification could not be confirmed', diagnosticNote: 'Troubleshooting evidence only; sanitized and never uploaded.',
+      feedbackNote: 'Hit a plugin this panel cannot update safely, or a result you cannot explain?', feedbackLink: 'Report it with the diagnostics JSON',
       restartRollback: 'This profile cannot replace the plugin while DSH runs. The previous version was restored; update it after a DSH restart or with the official plugin manager.',
       'status.waiting': 'Waiting', 'status.preparing': 'Preparing', 'status.updating': 'Updating', 'status.updated': 'Updated', 'status.failed': 'Failed', 'status.skipped': 'Skipped', 'status.restart-required': 'Host restart required', 'status.unknown': 'Unknown',
       'state.active': 'Host rows active', 'state.inactive': 'Inactive', 'state.partial': 'Partially active', 'state.missing': 'Package unavailable', 'state.unknown': 'Unknown',
@@ -100,6 +101,7 @@ window.__ModuleLoader__.load({
       copyReport: '复制错误报告', copyReportAll: '复制诊断报告', reportCopied: '诊断报告已复制到剪贴板', reportFailed: '无法自动复制，请选中下面的 JSON 手动复制。', showReport: '报告 JSON（可选中复制）', reportHint: '反馈时请附上这段 JSON；它包含版本、错误码和脱敏消息，不包含你的文件。',
       'reason.wsl-declaration-review-required': '新版本新增了尚未审查的声明表达式。', 'reason.wsl-structure-changed': '新版本改动了这个插件声明的行或核心覆盖项。', 'reason.wsl-foreign-preset-module': '新版本加载了本插件和 DSH 自带包以外的模块。',
       restartPending: '等待下次启动 DSH 完成更新', restartApplied: '重启后已完成', restartRolledBack: '重启后已回滚原版本', restartUnknown: '重启后核验未能确定', diagnosticNote: '仅供排障的技术证据，已脱敏且不会上传。',
+      feedbackNote: '遇到这个面板无法安全更新的插件，或者看不懂的结果？', feedbackLink: '带上诊断 JSON 反馈',
       restartRollback: '这个配置范围无法在 DSH 运行时替换该插件。已恢复原版本；请在重启 DSH 后或用官方插件管理器更新。',
       'status.waiting': '等待中', 'status.preparing': '准备中', 'status.updating': '更新中', 'status.updated': '已更新', 'status.failed': '失败', 'status.skipped': '已跳过', 'status.restart-required': '需重启宿主', 'status.unknown': '未知',
       'state.active': '宿主条目活跃', 'state.inactive': '未活跃', 'state.partial': '部分活跃', 'state.missing': '包不可用', 'state.unknown': '未知',
@@ -654,6 +656,7 @@ window.__ModuleLoader__.load({
 .pud-input{display:block;width:100%;max-width:340px;margin-top:4px;padding:7px 9px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l3);border-radius:7px;background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:inherit}
 .pud-input:disabled{color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2)}
 .pud-notice{color:var(--dsw-alias-state-success-primary)}
+.pud-feedback{margin:12px 0 0}.pud-feedback a{color:var(--dsw-alias-state-business-primary)}
 .pud-table-region{container-type:inline-size;min-width:0}
 .pud-footer + .pud-table-region{margin-top:10px}
 .pud-table-region .pud-table{min-width:0;table-layout:fixed}
@@ -1550,6 +1553,8 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         h('p', { className: 'pud-muted pud-small' }, t('diagnosticNote')),
         h('p', { className: 'pud-muted pud-small' }, t('safety')),
         h('p', { className: 'pud-muted pud-small' }, t('sourcePublicOnly')),
+        h('p', { className: 'pud-muted pud-small pud-feedback', 'data-testid': 'pud-feedback' },
+          t('feedbackNote') + ' ', h('a', { href: 'https://github.com/elaina-agi/dsh-plugin-update-doctor/issues', target: '_blank', rel: 'noreferrer noopener' }, t('feedbackLink'))),
         syncProblem ? null : h(ClientSync, { state: clientSync, retryClient, t }),
         selfActive ? null : selfView,
         h(ProxyPanel, { t, read, busy: busy || !!pending }),

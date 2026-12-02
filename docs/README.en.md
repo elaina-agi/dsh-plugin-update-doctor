@@ -6,7 +6,9 @@
 
 [简体中文](<../README.md>) · **English**
 
-**Check for updates, update eligible plugins in batches, and diagnose failures in DeepSeek Harness.**
+**Update the plugins the official marketplace cannot update, without leaving DSH.**
+
+WSL environment and dependency-isolated plugins have no update entry in the official panel: their source is a local archive, and the official path accepts only a registry spec under the plugin's own name or a pinned Git commit. This panel updates them by dependency structure — installation is still performed by the **official DSH plugin manager**, verified per file afterwards. Ordinary npm plugins keep going through the official path, with a central check, batch selection and per-phase timings on top.
 
 [![npm version](https://img.shields.io/npm/v/dsh-plugin-update-doctor?label=npm&color=276A73&logo=npm)](https://www.npmjs.com/package/dsh-plugin-update-doctor)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-345784)](#requirements)

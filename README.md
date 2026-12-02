@@ -6,9 +6,9 @@
 
 **简体中文** · [English](<docs/README.en.md>)
 
-**在 DeepSeek Harness 里检查、批量更新和排查插件问题。**
+**官方插件市场更新不了的插件，也能在 DSH 内更新。**
 
-先看哪些能更新，再勾选确认；更新之后，逐项看结果，也能看到每一步花了多久、网络是不是瓶颈。
+WSL 环境类、依赖隔离类插件在官方面板里没有更新入口：它们的来源是本地归档，而官方只接受 registry 同名规格或固定提交的 Git。这个面板按依赖结构把这些插件更新完，安装仍由 **DSH 官方插件管理器**执行，装后再逐个核验。普通 npm 插件照旧走官方通道，另外支持集中检查、勾选批量更新和逐段耗时。
 
 [![npm 发布版本](https://img.shields.io/npm/v/dsh-plugin-update-doctor?label=npm&color=276A73&logo=npm)](https://www.npmjs.com/package/dsh-plugin-update-doctor)
 [![支持 Windows x64](https://img.shields.io/badge/Windows-x64-345784)](<docs/WINDOWS_REQUIREMENTS.md>)

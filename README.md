@@ -79,6 +79,8 @@ pnpm test
 pnpm run check
 ```
 
+**测试必须用 Node.js 24 及以上。** 用更低的 Node 跑 `pnpm test` 或 `npm test`，自身升级相关的用例会整体报 `self-node-runtime-unsupported`——那是版本检查生效，不是代码坏了。先确认 `node -v`；PowerShell 里可能是 nvm 切到了别的版本，而 DSH 自己运行在 Node 24 上。
+
 离线回归和真实 DSH 更新验证不是一回事；覆盖范围见[验证记录](<docs/VERIFICATION.md>)。
 
 </details>

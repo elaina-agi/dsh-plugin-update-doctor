@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-update-doctor",
-  "version": "0.6.15",
+  "version": "0.6.19",
   "license": "MIT",
   "author": "elaina-agi",
   "repository": {
@@ -12,7 +12,7 @@
     "url": "https://github.com/elaina-agi/dsh-plugin-update-doctor/issues"
   },
   "type": "module",
-  "description": "DeepSeek Harness 内勾选批量在线更新插件：公开源＋字节核验的标准通道、依赖闭包下载与隔离代际、确认停止任务，保留脱敏诊断。",
+  "description": "Check for updates, update eligible plugins in batches, and diagnose failures in DeepSeek Harness on Windows x64.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

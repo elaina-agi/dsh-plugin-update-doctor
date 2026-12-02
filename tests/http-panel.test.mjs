@@ -10,6 +10,7 @@ function fixture(){
   prepareBatch:async items=>{calls.push(['prepare',items]);return{ticket:'test-ticket',items,taskPolicies:['wait-for-idle','cancel-active']};},
   commit:async(ticket,choices)=>{calls.push(['commit',ticket,choices]);return{operationId:'test-job'};},
   locks:async name=>{calls.push(['locks',name]);return{status:'checked'};},
+  manualUpdateGuide:async (name,version)=>{calls.push(['manual-guide',name,version]);return{status:'verified',name,to:version};},
   cancelWait:id=>{calls.push(['cancel-wait',id]);return{cancelled:true};},
  };
  return{handler:createHandler(service),calls};
@@ -33,6 +34,17 @@ test('foreign/opaque origins, cross-site, same-site, form posts and absent marke
 test('forwarded headers never substitute for trusted original authority',()=>{
  assert.equal(isPanelRequest(request({}, {...panelHeaders,host:'127.0.0.1:50000','x-forwarded-host':'127.0.0.1:43123'})),false);
  assert.equal(isPanelRequest(request({}, {...panelHeaders,origin:'http://127.0.0.1:43123/other'})),false);
+});
+test('manual guide is owner-panel only and rejects supplied paths, commands and sources',async()=>{
+ const {handler,calls}=fixture();
+ const body={action:'manual-update-guide',name:'sample',version:'1.0.1'};
+ assert.equal((await handler(request(body,{...panelHeaders,'sec-fetch-site':'cross-site'}))).status,403);
+ for(const key of ['path','command','source','ticket'])assert.equal((await handler(request({...body,[key]:'arbitrary'}))).status,400);
+ assert.deepEqual(calls,[]);
+ const response=await handler(request(body));
+ assert.deepEqual(await response.json(),{status:'verified',name:'sample',to:'1.0.1'});
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.deepEqual(calls,[['manual-guide','sample','1.0.1']]);
 });
 test('successful panel admission still requires confirmation ticket and stop consent is not invented',async()=>{
  const {handler,calls}=fixture();assert.equal((await handler(request({action:'commit'}))).status,400);assert.deepEqual(calls,[]);

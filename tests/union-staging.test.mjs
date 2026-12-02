@@ -11,7 +11,7 @@ import { UNION_LIMITS, UNION_RELEASE_HASHES, unionHash, unionDigest, inspectUnio
     buildUnionGeneration, unionManifest, verifyUnionInstalledEntries, assertUnionDependencyPolicy } from '../lib/union-generation.js';
 import { UnionGenerationStager, validateUnionReference } from '../lib/union-staging.js';
 import { RegistryStager } from '../lib/staging.js';
-import { canInspectIsolatedPair, needsDependencyIsolation, inspectIsolatedRoot, requireIsolatedTransition } from '../lib/dependency-generation-policy.js';
+import { canInspectIsolatedPair, needsDependencyIsolation, inspectIsolatedRoot } from '../lib/dependency-generation-policy.js';
 import { PUBLIC_REGISTRY } from '../lib/source.js';
 
 const bytes=value=>Buffer.from(typeof value==='string'?value:JSON.stringify(value));
@@ -233,8 +233,39 @@ test('dependency package bound fails before an unbounded snapshot',async t=> {
     await assert.rejects(unionDependencySnapshot(root,manifest),/union-dependency-package-bound/);
 });
 
-test('retention refuses a sixth old generation and never drops an existing token',()=> {
-    const archive=source(),snapshot=emptySnapshot(),retained=Array.from({length:6},(_,i)=>({generation:'g/'+String(i+1).repeat(32),
+test('isolated generation routes a different HTML plugin entry, conditional exports, patch and JavaScript bin', () => {
+    const manifest = { ...rootManifest('1.0.0', { cheerio: '^1.0.0', turndown: '^7.0.0', '@joplin/turndown-plugin-gfm': '^1.0.0' }),
+        name: 'owned-html-tools', main: 'src/host.mjs',
+        exports: { '.': { types: './types/host.d.ts', import: './src/host.mjs' }, './client': './client.js', './package.json': './package.json' },
+        dsh: { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web', immediately: true, inject: [] } },
+        bin: { 'owned-html-restore': 'bin/restore.js' } };
+    const patch = '- insert:\n    - id: owned-html-tools\n      name: owned-html-tools\n';
+    const entries = [file('package.json', manifest), file('src/host.mjs', 'export const fixture = true;'), file('types/host.d.ts', 'export {};'),
+        file('client.js', 'export const client = true;'), file('cordis.patch.yml', patch), file('icon.svg', '<svg/>'),
+        file('locale/en.json', '{}'), file('bin/restore.js', 'console.log("restore");')];
+    const archive = packUnionArchive(entries), inspected = inspectUnionArchive(archive);
+    assert.doesNotThrow(() => inspectIsolatedRoot(manifest, inspected, [patch]));
+    const built = buildUnionGeneration(archive, emptySnapshot(), { generation: 'g/' + 'b'.repeat(32), isolated: true, routePolicy: 2 });
+    const routed = unionManifest(inspectUnionArchive(built.bytes));
+    assert.equal(routed.main, 'g/' + 'b'.repeat(32) + '/src/host.mjs');
+    assert.equal(routed.exports['.'].import, './g/' + 'b'.repeat(32) + '/src/host.mjs');
+    assert.equal(routed.bin['owned-html-restore'], './g/' + 'b'.repeat(32) + '/bin/restore.js');
+    assert.equal(routed.dsh.bundle.patch, './g/' + 'b'.repeat(32) + '/cordis.patch.yml');
+    assert(inspectUnionArchive(built.bytes).some(entry => entry.name === 'package/g/' + 'b'.repeat(32) + '/bin/restore.js'));
+});
+
+test('isolated generation refuses a bin path absent from the package or outside its archive', () => {
+    const manifest = { ...rootManifest('0.10.24', { cheerio: '^1.0.0', turndown: '^7.0.0', '@joplin/turndown-plugin-gfm': '^1.0.0' }),
+        dsh: { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web', immediately: true, inject: [] } },
+        bin: { restore: 'bin/missing.js' } };
+    const entries = inspectUnionArchive(source());
+    assert.throws(() => inspectIsolatedRoot(manifest, entries, ['- insert:\n    - id: fixture-union\n      name: dsh-union-search\n']), /union-entry-contract/);
+    assert.throws(() => inspectIsolatedRoot({ ...manifest, bin: { restore: '../restore.js' } }, entries, ['- insert:\n    - id: fixture-union\n      name: dsh-union-search\n']), /union-entry-contract/);
+});
+
+
+    test('retention still refuses a sixth old generation and never drops an existing token',()=> {
+     const archive=source(),snapshot=emptySnapshot(),retained=Array.from({length:6},(_,i)=>({generation:'g/'+String(i+1).repeat(32),
         entries:[{name:'package/g/'+String(i+1).repeat(32)+'/owned.txt',bytes:bytes('owned')}]}));
     assert.throws(()=>buildUnionGeneration(archive,snapshot,{retained}),/union-retention-limit/);
     const built=buildUnionGeneration(archive,snapshot,{retained:retained.slice(0,5),generation:'g/'+'a'.repeat(32)});
@@ -249,9 +280,8 @@ test('production gate is structural and identity rejects path/proof/generation s
     assert(!canInspectIsolatedPair('dsh-union-search','0.11.0','0.10.9'),'downgrades are refused');
     assert(!canInspectIsolatedPair('dsh-union-search','0.11.0','0.12.0-beta.1'),'prerelease targets are refused');
     assert(canInspectIsolatedPair('owned-fixture','1.0.0','1.0.1'),'the pair predicate only validates shape; the route is decided by installed structure');
-    assert(needsDependencyIsolation('dsh-union-search'),'the known Host reload failure always needs isolation');
-    assert(!needsDependencyIsolation('owned-plugin',{name:'owned-plugin',dependencies:{yaml:'2.9.1'}}));
     assert(needsDependencyIsolation('owned-plugin',{name:'owned-plugin',dependencies:{cheerio:'^1.2.0',turndown:'^7.2.4','@joplin/turndown-plugin-gfm':'^1.0.68'}}));
+    assert(!needsDependencyIsolation('dsh-union-search',{name:'dsh-union-search',dependencies:{yaml:'2.9.1'}}));
     const ref=validReference();validateUnionReference(ref);
     for(const mutate of [r=>r.archiveKey='../escape/package.tgz',r=>r.runtimeGeneration.evidenceKey='../escape.json',
         r=>r.originalSha256='b'.repeat(64),r=>r.origin='file:/somewhere',r=>r.runtimeGeneration.moduleAliases=['rewrite'],
@@ -286,7 +316,7 @@ test('isolated archive contract refuses an unrelated package and a host-declarat
     const accepted=inspectIsolatedRoot(manifestOf(),entriesOf(manifestOf()),[patch]);
     assert.match(accepted.contractDigest,/^[a-f0-9]{64}$/);
     // A package without the reviewed pure-JS stack never enters the isolated route.
-    const unrelated={...manifestOf(),name:'owned-unrelated',dependencies:{yaml:'2.9.1'}};
+    const unrelated={...manifestOf(),name:'@deepseek-ai/owned-unrelated',dependencies:{yaml:'2.9.1'}};
     assert.throws(()=>inspectIsolatedRoot(unrelated,entriesOf(unrelated),[patch]),/union-package-contract/);
     // A client block without its matching export is a declared-contract change, not an update.
     const clientOnly={...manifestOf(),dsh:{bundle:{patch:'./cordis.patch.yml'},client:{platform:'web',inject:['@deepseek-ai/dsh-client-ui-slots']}}};
@@ -294,16 +324,6 @@ test('isolated archive contract refuses an unrelated package and a host-declarat
     const changed={...manifestOf(),exports:{'.':'./lib/index.js','./client':'./client.js'},
         dsh:{bundle:{patch:'./cordis.patch.yml'},client:{platform:'web',inject:['@deepseek-ai/dsh-client-ui-slots']}}};
     assert.equal(accepted.contractDigest===inspectIsolatedRoot(changed,entriesOf(changed),[patch]).contractDigest,false);
-    assert.doesNotThrow(()=>requireIsolatedTransition({manifest:manifestOf(),contractDigest:accepted.contractDigest},
-        {manifest:changed,contractDigest:inspectIsolatedRoot(changed,entriesOf(changed),[patch]).contractDigest}),'a structurally valid declaration change is packaged from its own source, not from a reviewed allowlist');
-    assert.throws(()=>requireIsolatedTransition({manifest:manifestOf(),contractDigest:accepted.contractDigest},
-        {manifest:{...manifestOf(),dependencies:{cheerio:'^2.0.0',turndown:'^7.2.4','@joplin/turndown-plugin-gfm':'^1.0.68'}},contractDigest:accepted.contractDigest}),/dependency-closure-requires-download/);
-// A range move the already verified closure satisfies keeps the installed copies.
-const snapshot={packages:[{name:'cheerio',version:'1.3.1'},{name:'turndown',version:'7.2.5'},{name:'@joplin/turndown-plugin-gfm',version:'1.0.68'}]};
-assert.doesNotThrow(()=>requireIsolatedTransition({manifest:manifestOf(),contractDigest:accepted.contractDigest},
- {manifest:{...manifestOf(),dependencies:{cheerio:'^1.3.0',turndown:'^7.2.4','@joplin/turndown-plugin-gfm':'^1.0.68'}},contractDigest:accepted.contractDigest},{snapshot}));
-assert.throws(()=>requireIsolatedTransition({manifest:manifestOf(),contractDigest:accepted.contractDigest},
- {manifest:{...manifestOf(),dependencies:{cheerio:'^1.3.0',turndown:'^7.2.4','@joplin/turndown-plugin-gfm':'^1.0.68'}},contractDigest:accepted.contractDigest},{snapshot:{packages:[{name:'cheerio',version:'1.2.0'}]}}),/dependency-closure-requires-download/);
     // A dynamic host expression stays outside the reviewed single static row.
     assert.throws(()=>inspectIsolatedRoot(manifestOf(),entriesOf(manifestOf()),['- insert:\n    - id: owned-isolated\n      name: owned-isolated\n      disabled: !!js "true"\n']),/dynamic-or-included/i);
 });
@@ -353,16 +373,22 @@ function closureStager(root,records,options={}) {
     return new UnionGenerationStager(join(root,'union'),{registryStager:new RegistryStager(join(root,'staged'),{fetcher}),fetcher});
 }
 
-test('inspectPair admits a declaration move the installed closure already satisfies',async t=>{
+test('compatible range changes rebind the staged dependency evidence without downloading a new dependency',async t=>{
     const {root,packageDir}=await closureFixture(t);
     const records=[await installDependency(packageDir,'cheerio','1.2.0'),await installDependency(packageDir,'turndown','7.2.4'),
         await installDependency(packageDir,'@joplin/turndown-plugin-gfm','1.0.68'),await installDependency(packageDir,'owned-a','1.0.0'),
         {name:ISOLATED,version:'0.11.0',archive:isolatedArchive('0.11.0')},
-        {name:ISOLATED,version:'0.11.1',archive:isolatedArchive('0.11.1')}];
+        {name:ISOLATED,version:'0.11.1',archive:isolatedArchive('0.11.1','1.0.0')}];
     const stager=closureStager(root,records);
-    const admission=await stager.inspectPair({name:ISOLATED,from:'0.11.0',to:'0.11.1',packageDirectory:packageDir});
+    const input={name:ISOLATED,from:'0.11.0',to:'0.11.1',packageDirectory:packageDir};
+    const admission=await stager.inspectPair(input);
     assert.equal(admission.status,'passed');assert.match(admission.graphDigest,/^[a-f0-9]{64}$/);
     assert.equal(admission.closureDigest,undefined);
+    const pair=await stager.stagePair({...input,expected:admission});
+    assert.equal(pair.closure,undefined);
+    assert.notEqual(pair.next.runtimeGeneration.dependencyEvidence.digest,pair.previous.runtimeGeneration.dependencyEvidence.digest);
+    assert.equal((await stager.reopen(stager.reference(pair.next))).manifest.dependencies['owned-a'],'1.0.0');
+    assert.equal((await stager.reopen(stager.reference(pair.previous))).manifest.dependencies['owned-a'],'^1.0.0');
 });
 
 test('a target that needs new dependencies plans a read-only download and stages a self-contained closure',async t=>{
@@ -391,6 +417,17 @@ test('a target that needs new dependencies plans a read-only download and stages
     const previousPrefix='package/'+pair.previous.runtimeGeneration.generation+'/';
     const retained=JSON.parse(previousEntries.find(entry=>entry.name===previousPrefix+'node_modules/owned-a/package.json').bytes.toString('utf8'));
     assert.equal(retained.version,'1.0.0');
+    const installedNext=join(root,'installed-next');
+    await installEntries(nextEntries,installedNext);
+    const offline=async()=>{ assert.fail('recovery must not access npm'); };
+    const recoveryStager=new UnionGenerationStager(stager.root,{registryStager:new RegistryStager(join(root,'offline'),{fetcher:offline}),fetcher:offline});
+    const recovered=await recoveryStager.prepareRecovery(stager.reference(pair.previous),{knownCurrentReference:stager.reference(pair.next),packageDirectory:installedNext});
+    const recoveredEntries=inspectUnionArchive(await readFile(recovered.archivePath));
+    const recoveredPrefix='package/'+recovered.runtimeGeneration.generation+'/';
+    assert.notEqual(recovered.runtimeGeneration.generation,pair.previous.runtimeGeneration.generation);
+    assert.deepEqual(recovered.runtimeGeneration.retained.map(entry=>entry.generation),[pair.next.runtimeGeneration.generation]);
+    assert.equal(JSON.parse(recoveredEntries.find(entry=>entry.name===recoveredPrefix+'node_modules/owned-a/package.json').bytes).version,'1.0.0');
+    assert.deepEqual(recoveredEntries.find(entry=>entry.name===prefix+'node_modules/owned-a/package.json').bytes,nextEntries.find(entry=>entry.name===prefix+'node_modules/owned-a/package.json').bytes);
     const leftovers=await readdir(join(root,'union'));
     assert(!leftovers.some(name=>name.startsWith('closure-')),'the materialised closure directory is removed');
 });

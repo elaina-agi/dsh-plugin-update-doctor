@@ -28,8 +28,8 @@ test('the main flow keeps only selection, progress and results', () => {
 
 test('a row states its own short status and keeps evidence behind one disclosure', () => {
     const rows = section('      const pluginRows =', '      const pluginTable');
-    assert(rows.includes('quickStatusText(item, t)'), 'each row names its state in one phrase');
-    assert(rows.includes("'data-quick-status': quickStatus(item)"));
+    assert(rows.includes('quickStatusText(shown, t)'), 'each row names its state in one phrase');
+    assert(rows.includes("'data-quick-status': quickStatus(shown)"));
     assert(rows.includes("h('summary', null, t('rowDetails'))"), 'the evidence stays collapsed per row');
     assert(rows.indexOf('quickStatusText') < rows.indexOf('h(VersionState'), 'the short label comes before the evidence');
     for (const key of ['quick.available', 'quick.up-to-date', 'quick.needs-restart', 'quick.local-source', 'quick.unavailable', 'quick.not-checked']) {

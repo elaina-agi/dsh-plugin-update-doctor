@@ -8,30 +8,36 @@ import {
     resumePendingRestart, writePendingRestart,
 } from '../lib/restart-lane.js';
 
+const stageKey = version => version.replaceAll('.', '-');
 const reference = (version, rows = [{ id: 'web-search-free', name: 'dsh-union-search' }]) => ({
-    name: 'dsh-union-search', version, archiveKey: `${version}/package.tgz`, originalSha256: 'a'.repeat(64), rows,
+    name: 'dsh-union-search', version, archiveKey: `${stageKey(version)}/package.tgz`, originalSha256: 'a'.repeat(64), rows,
 });
 
-async function fixture({ verified = true, rollback = { application: 'applied', stage: 'install', bytesVerified: true }, installed = true, version = '0.11.0' } = {}) {
+async function fixture({ verified = true, rollback = { application: 'applied', stage: 'install', bytesVerified: true }, installed = true,
+    version = '0.11.0', external = false, archiveAvailable = true } = {}) {
     const root = await mkdtemp(join(tmpdir(), 'dsh-restart-lane-'));
     const calls = [];
-    let bundle = { name: 'dsh-union-search', version, installed, enabled: true, source: 'file:owned' };
+    const sourceOf = version => 'file:' + join(root, stageKey(version), 'package.tgz');
+    const reopen = async ref => {
+        if (!archiveAvailable) throw Error('missing rollback fixture');
+        return { name: ref.name, version: ref.version, archivePath: join(root, 'previous.tgz') };
+    };
+    let bundle = { name: 'dsh-union-search', version, installed, enabled: true, source: sourceOf(external ? 'other' : version) };
     const service = {
         restartRoot: root,
         snapshot: async () => ({ bundles: [bundle], rows: [{ patchId: 'web-search-free', moduleName: 'dsh-union-search', enabled: true, fiberPhase: 'active' }] }),
         resolvePackage: async () => join(root, 'package'),
-        expectedHostState: () => ({ verified: verified, status: verified ? 'active' : 'unknown', activeRows: 1, totalRows: 1 }),
-        verifyRunningGeneration: async () => verified,
+        expectedHostState: () => ({ verified: true, status: 'active', activeRows: 1, totalRows: 1 }),
+        verifyRunningGeneration: async (_directory, ref) => verified || ref?.version === '0.10.25',
         unionStager: {
-            verifyInstalledArchive: async ref => { if (!verified && ref?.version === '0.11.0') throw Error('owned bytes differ'); },
-            reopen: async () => ({ archivePath: join(root, 'previous.tgz') }),
+            root, verifyInstalledArchive: async ref => { if (!verified && ref?.version === '0.11.0') throw Error('owned bytes differ'); }, reopen,
         },
-        stager: { verifyInstalledArchive: async () => {}, reopen: async () => ({ archivePath: join(root, 'previous.tgz') }) },
+        stager: { verifyInstalledArchive: async () => {}, reopen },
         manager: {
             removeBundle: async () => { calls.push(['remove']); bundle = { ...bundle, installed: false }; return { application: 'applied', changed: true }; },
             installBundle: async (path, options) => {
                 calls.push(['install', path, options.expected.version]);
-                if (rollback?.application === 'applied' || rollback?.application === 'restart-required') bundle = { ...bundle, installed: true, version: options.expected.version };
+                if (rollback?.application === 'applied' || rollback?.application === 'restart-required') bundle = { ...bundle, installed: true, version: options.expected.version, source: sourceOf(options.expected.version) };
                 return rollback;
             },
         },
@@ -73,7 +79,7 @@ test('a verified target settles as applied and clears the pending record', async
         assert.equal(result.target.status, 'verified');
         assert.equal(await readPendingRestart(root), null);
         assert.equal((await readRestartResult(root)).outcome, 'applied');
-        assert.deepEqual(calls, [], 'a verified target is not reinstalled or removed');
+        assert.deepEqual(calls, [['settle', record().name]], 'a verified target only settles lineage; no package operation');
     } finally { await cleanup(); }
 });
 
@@ -91,7 +97,20 @@ test('a target that fails verification is rolled back to the staged previous arc
     } finally { await cleanup(); }
 });
 
-test('an unverified rollback stays unknown and keeps the pending record for one more attempt', async () => {
+test('an external same-version archive or a missing old archive is never removed at restart', async () => {
+    for (const options of [{ external: true, verified: true }, { archiveAvailable: false, verified: false }]) {
+        const { root, service, calls, cleanup } = await fixture(options);
+        try {
+            await writePendingRestart(root, record());
+            const result = await resumePendingRestart(service);
+            assert.equal(result.outcome, 'unknown');
+            assert.equal(result.rollback.detail, options.external ? 'external-target-not-restored' : 'previous-archive-unavailable');
+            assert.deepEqual(calls, []);
+        } finally { await cleanup(); }
+    }
+});
+
+test('an unverified rollback stays unknown and reaches the attempt limit without retrying writes', async () => {
     const { root, service, cleanup } = await fixture({ verified: false, rollback: { application: 'failed', stage: 'install' } });
     try {
         await writePendingRestart(root, record());

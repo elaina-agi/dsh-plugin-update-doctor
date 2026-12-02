@@ -6,27 +6,34 @@ import { fileURLToPath } from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const read=relative=>fs.readFile(path.join(root,relative),'utf8');
-const primary=['README.md','docs/DETAIL.md','docs/RELEASE_NOTES_0_5_1.md','docs/RELEASE_REVIEW_0_5_1.md'];
+const historical=['docs/DETAIL.md','docs/RELEASE_NOTES_0_5_1.md','docs/RELEASE_REVIEW_0_5_1.md'];
 
-test('release copy separates Union risk blocking from an independently shipped fix',async()=>{
- for(const file of primary){const text=await read(file);assert(text.includes('Union Search'),file);assert(/(?:不支持|不能完整解决)/u.test(text),file);assert(/(?:风险拦截|风险处理)/u.test(text),file);}
- const zh=JSON.parse(await read('locale/zh.json')),en=JSON.parse(await read('locale/en.json'));
- assert(zh.meta.description.includes('不算修复'));assert(zh.meta.description.includes('完整依赖本地代际'));assert(zh.meta.description.includes('尚未全面验收'));
- assert(en.meta.description.includes('which is not a fix'));assert(en.meta.description.includes('Second-device'));assert(en.meta.description.includes('remain incomplete'));
+test('current isolation path does not claim a general Host reload fix; old release limits remain historical',async()=>{
+ for(const file of historical){const text=await read(file);assert(text.includes('Union Search'),file);assert(/(?:不支持|不能完整解决)/u.test(text),file);assert(/(?:风险拦截|风险处理)/u.test(text),file);}
+ const zh=await read('README.md');
+ for(const phrase of ['同一个面板确认更新','按依赖结构','不按插件名或版本白名单','不修复宿主热加载','已核验的本地归档']) assert(zh.includes(phrase),phrase);
+ const en=await read('docs/README.en.md');
+ assert(en.includes('Union Search'));assert(en.includes("does not fix the Host's general hot-reload limitations"));
+ assert(en.includes('local archive'));assert(en.includes('rollback is not guaranteed'));
  const client=await read('client.js');assert(client.includes('本更新器只拦截风险'));assert(client.includes('it does not fix Host reload'));
 });
 
-test('user-facing release docs keep source migration and byte/refetch guarantees narrow',async()=>{
+test('current copy keeps source and recovery promises narrow; history keeps detailed policy',async()=>{
  const notes=await read('docs/RELEASE_NOTES_0_5_1.md');
  assert(notes.includes('同一版本'));assert(notes.includes('额外确认'));assert(notes.includes('声明不变'));assert(notes.includes('已有会话'));assert(notes.includes('不是原子替换'));assert(notes.includes('浏览器交互验收'));
- const main=await read('README.md');assert(main.includes('结果已知'));assert(main.includes('当前安装身份与记录匹配'));assert(main.includes('未知结果和未获准路径的Union Search'));assert(main.includes('0.5.2'));assert(main.includes('完整依赖本地代际'));
- assert(main.includes('无需为此修改全局源'));assert(main.includes('一次引导升级'));assert(main.includes('不能将这次引导安装称为旧版在原配置下成功自更新'));
+ const main=await read('README.md');assert(main.includes('结果已知'));assert(main.includes('当前安装身份匹配'));assert(main.includes('旧版归档可核验'));
+ assert(main.includes('保留 npm 来源'));assert(main.includes('会重新下载'));assert(main.includes('不是原子替换'));assert(main.includes('不保证回滚一定成功'));
+ const union=await read('docs/UNION_GENERATION_0_5_2.md'),requirements=await read('docs/WINDOWS_REQUIREMENTS.md');
+ assert(union.includes('完整依赖本地代际归档'));assert(union.includes('缺包／未知／外部改变不提供可用恢复资格'));
+ assert(requirements.includes('一次引导升级'));assert(requirements.includes('不需要更改全局npm源'));
 });
 
-test('documentation separates tested user results, runtime requirements and remaining validation',async()=>{
+test('README is a current quick start and links to the preserved verification history',async()=>{
  const main=await read('README.md'),requirements=await read('docs/WINDOWS_REQUIREMENTS.md'),verification=await read('docs/VERIFICATION.md'),wsl=await read('docs/WSL_STRUCTURAL_0_5_3.md'),windows=await read('docs/WINDOWS_SUPPORT.md'),detail=await read('docs/DETAIL.md');
- for(const [file,text]of [['README.md',main],['docs/VERIFICATION.md',verification],['docs/WSL_STRUCTURAL_0_5_3.md',wsl]]){assert(text.includes('0.29.0'),file);assert(text.includes('16/16'),file);}
- assert(main.includes('第二台设备尚未实测'));assert(main.includes('行集合和 `!!js` 表达式不再逐版本审查'));assert(main.includes('真实网络fallback切换'));assert(!main.includes('目前的 WSL 特例仅接受已验证版本'));
+ assert(main.includes('[验证与版本记录](<docs/VERIFICATION.md>)'));assert(main.includes('DSH 实际使用的 Node.js `>=24`'));
+ assert(!/(?:^|\n)#{1,6}\s+v?\d+\.\d+\.\d+|16\/16|0\.26\.2\s*→\s*0\.29\.0/u.test(main),'historical releases and individual run results belong in the verification notes');
+ for(const [file,text]of [['docs/VERIFICATION.md',verification],['docs/WSL_STRUCTURAL_0_5_3.md',wsl]]){assert(text.includes('0.29.0'),file);assert(text.includes('16/16'),file);}
+ assert(verification.includes('第二台设备尚未实测'));assert(detail.includes('行集合、`!!js` 表达式与导出键集合不再逐版本审查'));assert(windows.includes('真实网络fallback切换'));
  assert(requirements.includes('DSH实际执行插件的Node ≥24'));assert(requirements.includes('.NET Framework 4.x'));assert(requirements.includes('不需要C#编译器'));assert(requirements.includes('诊断未知并不是所有路线的统一硬阻断'));assert(requirements.includes('历史验收包不被覆盖'));assert(!/Flyking|C:[\\/]/.test(requirements));
  assert(verification.includes('22:12:13–22:12:29'));assert(verification.includes('没有触发旧版恢复'));assert(windows.includes('0.5.4来源修复'));assert(windows.includes('0.5.1阶段已实现的路径（历史）'));assert(windows.includes('完整依赖本地代际路线'));
  assert(detail.includes('第二台设备'));assert(detail.includes('.NET Framework 4.x'));assert(!detail.includes('真实用户升级和新界面浏览器交互尚未验收'));
@@ -42,13 +49,27 @@ test('packaged copy contains no transient publication status or hard-coded npm l
  assert(!/dsh-plugin-update-doctor@0\.5\.[034]/.test(main),'installation guide should not pin a stale recommended version');
 });
 
+test('Chinese and English guides link to each other and use the same install package',async()=>{
+ const zh=await read('README.md'),en=await read('docs/README.en.md');
+ const manifest=JSON.parse(await read('package.json'));
+ assert(zh.includes('[English](<docs/README.en.md>)'));
+ assert(en.includes('[简体中文](<../README.md>)'));
+ assert.match(manifest.description,/DeepSeek Harness on Windows x64/);
+ for(const guide of [zh,en]) assert(guide.includes('```text\n'+manifest.name+'\n```'));
+ for(const lang of ['zh','en']){
+  const {meta}=JSON.parse(await read(`locale/${lang}.json`));
+  assert(meta.title && meta.description.includes('Windows x64'));
+ }
+});
+
 test('packaged documentation contains no core research and its local links stay within shipped resources',async()=>{
  const manifest=JSON.parse(await read('package.json'));assert(manifest.files.includes('docs'));assert(!manifest.files.includes('experiments'));
  const docs=await fs.readdir(path.join(root,'docs'));assert(!docs.includes('UNION_HOT_RELOAD.md'));assert(!docs.includes('UNION_RUNTIME_HANDOFF.md'));
  const packaged=file=>file==='README.md'||file==='LICENSE'||manifest.files.some(selector=>file===selector||file.startsWith(selector+'/'));
  for(const file of ['README.md',...docs.filter(file=>file.endsWith('.md')).map(file=>'docs/'+file)]){
   const text=await read(file);
-  for(const match of text.matchAll(/\]\(<([^>]+)>\)/g)){
+  const htmlImages=file==='README.md' ? [...text.matchAll(/<img\b[^>]+\bsrc="([^"]+)"/g)] : [];
+  for(const match of [...text.matchAll(/\]\(<([^>]+)>\)/g),...htmlImages]){
    const link=match[1];if(/^[a-z][a-z0-9+.-]*:/i.test(link)||link.startsWith('#'))continue;
    const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),link.split('#')[0]));
    assert(!target.startsWith('../'),file+' escapes package');assert(packaged(target),file+' links to unshipped '+target);

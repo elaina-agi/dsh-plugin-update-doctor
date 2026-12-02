@@ -27,6 +27,14 @@ test('the report builder bounds operations, steps and oversized diagnostics', ()
     assert.match(JSON.stringify(report), /<report-truncated>/);
 });
 
+test('operation reports retain only safe stage timings and ignore arbitrary timing fields', () => {
+    const operation = reportOperation({ id: 'timed-op', operation: 'batch-update', phase: 'finished', outcome: 'applied',
+        timings: { scanMs: 12, planningMs: 34, prepareMs: 56, waitMs: 0, executionMs: 78, commitMs: 78, totalMs: 134,
+            secret: 'C:\\private\\path', negative: -1, fractional: 2.5 } });
+    assert.deepEqual(operation.timings, { scanMs: 12, planningMs: 34, prepareMs: 56, waitMs: 0, executionMs: 78, commitMs: 78, totalMs: 134 });
+    assert(!JSON.stringify(operation).includes('private'));
+});
+
 test('the service report is sanitized, bounded and exposed by the read-only panel route', async t => {
     const f = await serviceFixture(t);
     const time = new Date().toISOString();
@@ -74,6 +82,99 @@ test('an invalid report subject is refused instead of returning a partial report
     const response = await handler(new Request('http://dsh.internal/api/plugin-update-doctor?action=report&name=../escape'));
     assert.equal(response.status, 400);
     assert.equal((await response.json()).code, 'invalid-name');
+});
+
+test('otherwise recent reports prefer the real in-flight copy, deduplicate, and can pin an older matching operation', async t => {
+    const f = await serviceFixture(t), name = f.bundles[0].name;
+    const record = (id, finishedAt, items = [{ name, status: 'failed' }]) => ({ id, finishedAt, phase: 'finished', outcome: 'failed', operation: 'batch-update', items });
+    await f.service.store.put({ ...record('requested', '2026-01-01T00:00:00.000Z', [
+        { name, status: 'failed', diagnostic: 'matching-row' }, { name: 'unrelated-plugin', status: 'failed', diagnostic: 'unrelated-diagnostic' },
+    ]), steps: [{ step: 'preparing-unrelated-plugin' }, { step: 'updating-sample-plugin' }, { step: 'install' }] });
+    for (let day = 10; day > 1; day--) await f.service.store.put(record('day-' + day, `2026-01-${String(day).padStart(2, '0')}T00:00:00.000Z`));
+    await f.service.store.put(record('unrelated-operation', '2026-01-14T00:00:00.000Z', [{ name: 'unrelated-plugin', status: 'failed' }]));
+    const finished = f.service.store.records.find(entry => entry.id === 'day-2');
+    f.service.jobs.set(finished.id, { phase: 'finished', record: finished });
+    f.service.jobs.set('live-operation', { phase: 'waiting', record: { ...record('live-operation', null), startedAt: '2025-01-01T00:00:00.000Z',
+        phase: 'waiting', outcome: undefined, items: [{ name, status: 'preparing' }] } });
+    await f.service.store.put({ ...record('live-operation', null), startedAt: '2025-01-01T00:00:00.000Z', phase: 'waiting', items: [{ name, status: 'waiting' }] });
+    const report = await f.service.report(name);
+    assert.deepEqual(report.operations.map(entry => entry.id), ['live-operation', 'day-10', 'day-9', 'day-8', 'day-7', 'day-6']);
+    assert.deepEqual(report.operations.map(entry => entry.live), [true, false, false, false, false, false]);
+    assert.equal(report.operations[0].items[0].status, 'preparing', 'choose live contents over stale retained copy');
+
+    const handler = createHandler(f.service);
+    const requested = async id => {
+        const response = await handler(new Request(`http://dsh.internal/api/plugin-update-doctor?action=report&name=${name}&id=${id}`));
+        assert.equal(response.status, 200);
+        return response.json();
+    };
+    const selected = await requested('requested');
+    assert.equal(selected.operations[0].id, 'requested');
+    assert.equal(selected.operations[0].live, false);
+    assert.equal(selected.operations[0].items[0].diagnostic, 'matching-row');
+    assert.equal(selected.operations[0].items.length, 1);
+    assert.deepEqual(selected.operations[0].steps.map(step => step.step), ['updating-sample-plugin', 'install']);
+    assert.equal(selected.operations[1].id, 'live-operation');
+    assert.equal((await requested('day-2')).operations[0].live, false, 'finished jobs left in memory are not live');
+    for (const id of ['unrelated-operation', 'missing', 'requested%3Asample-plugin']) {
+        const result = await requested(id);
+        assert.equal(result.operations[0].id, 'live-operation');
+        assert(!JSON.stringify(result).includes('unrelated'));
+    }
+});
+
+test('the report distinguishes current installed facts from the last complete full scan and omits raw preflight evidence', async t => {
+    const f = await serviceFixture(t, { names: ['sample-plugin', 'local-mcp', 'metadata-plugin'] });
+    const [ordinary, local] = f.bundles;
+    Object.assign(local, { source: 'link:' + join(f.root, 'local-mcp'), update: undefined });
+    const base = Date.parse('2026-01-01T00:00:00.000Z');
+    let now = base;
+    f.service.now = () => now;
+    const original = f.stager.inspectPackage.bind(f.stager);
+    f.stager.inspectPackage = async (name, version, ...args) => {
+        if (name === ordinary.name && version === '1.1.0') throw Object.assign(Error('owned fixture /var/private/package.js password=hidden'), {
+            code: 'archive-identity-mismatch', path: 'package/private.js', kind: 'changed-file', preflight: { phase: 'archive' },
+        });
+        return original(name, version, ...args);
+    };
+    const listVersions = f.manager.listVersions;
+    f.manager.listVersions = async (name, ...args) => name === 'metadata-plugin' ? { status: 'refused', problem: 'network' } : listVersions(name, ...args);
+    assert.equal((await f.service.report(ordinary.name)).scan, null);
+    const scan = await f.service.scan();
+    assert.equal(scan.checkedAt, new Date(base).toISOString());
+    const named = await f.service.report(ordinary.name);
+    assert.equal(named.subject.version, '1.0.0');
+    assert.equal(named.subject.installed, true);
+    assert.equal(named.subject.state, 'active');
+    assert.equal(named.subject.canUpdate, false, 'current eligibility must not contradict a same-version failed scan');
+    assert.equal(named.scan.checkedAt, scan.checkedAt);
+    assert.deepEqual(named.scan.items.map(row => row.name), [ordinary.name]);
+    const row = named.scan.items[0];
+    assert.equal(row.installedVersion, '1.0.0');
+    assert.equal(row.latestVersion, '1.1.0');
+    assert.equal(row.latestPublishedVersion, '2.0.0');
+    assert.equal(row.versionStatus, 'available');
+    assert.equal(row.updateStatus, 'blocked');
+    assert(row.reasons.includes('archive-identity-mismatch'));
+    assert.deepEqual(row.packagePreflight, { status: 'failed', phase: 'archive', code: 'archive-identity-mismatch', registry: 'https://registry.npmjs.org',
+        message: 'owned fixture <path> password=<credential>' });
+    assert(!/private\.js|password=hidden|<profile>|digest|fingerprint|manifest/.test(JSON.stringify(named.scan)));
+    const full = (await f.service.report()).scan;
+    assert(Number.isSafeInteger(full.durationMs) && full.durationMs >= 0);
+    assert.equal(full.items.find(entry => entry.name === local.name).versionStatus, 'skipped');
+    assert.deepEqual(full.items.find(entry => entry.name === 'metadata-plugin').preflightError, { retryable: true, code: 'version-query-failed' });
+
+    now += 1_000;
+    await f.service.scan(undefined, { selectedNames: new Set([local.name]) });
+    const controller = new AbortController(); controller.abort(new Error('owned cancellation'));
+    await assert.rejects(() => f.service.scan(controller.signal), /owned cancellation/);
+    ordinary.version = '1.1.0';
+    const after = await f.service.report(ordinary.name);
+    assert.equal(after.subject.version, '1.1.0');
+    assert.equal(after.scan.checkedAt, scan.checkedAt);
+    assert.equal(after.scan.items[0].installedVersion, '1.0.0');
+    assert.equal(after.scan.items[0].canUpdate, false, 'the previous preflight is a dated fact, not a check of the current installed version');
+    assert.deepEqual(f.calls, []);
 });
 
 test('the retained failure log is bounded, sanitized and reloadable after history compaction', async t => {

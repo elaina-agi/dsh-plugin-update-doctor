@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'plugin-update-doctor';
     const API = '/api/plugin-update-doctor';
     const EN = {
-      panel: 'Plugin online updates', title: 'Plugin online updates', intro: 'Check all installed plugins for their latest compatible stable releases, select updates, then follow each result without closing DSH.',
+      panel: 'Plugin online updates', title: 'Plugin online updates', intro: 'Check supported sources for compatible stable releases, select updates, then follow each result without closing DSH.',
       profile: 'Profile', runtime: 'DSH version', refresh: 'Refresh installed state', scan: 'Check all updates', scanning: 'Checking published versions…', loading: 'Reading current state…',
       scanHint: 'Version checks run only when you click Check all updates. Nothing is selected automatically and this check changes no plugin.',
       safety: 'DSH stays open. Ordinary managed plugins update only after current tasks finish naturally; no task is force-cancelled. WSL/core-service takeovers and unsafe native/shared-runtime targets are not supported by this conservative first version.',
@@ -40,9 +40,27 @@ window.__ModuleLoader__.load({
       staging: 'Preparing target files', stagingDetail: 'Target and previous package files are being downloaded and checked before any installed plugin is stopped. Current tasks continue; the batch will then wait for them to finish naturally.',
       running: 'Updating selected plugins', runningDetail: 'Updates run one at a time. This panel never force-cancels tasks or restarts DSH. If an update fails, later targets may be skipped to protect shared services.',
       continuing: 'Leaving this panel does not cancel a confirmed Host batch. Reopen the panel or refresh state to recover progress.', cancelWait: 'Cancel waiting batch', cancelWaitHelp: 'Only a batch that has not started updating can be cancelled here. Completed updates cannot be undone by this action.',
-      cancelledWait: 'Cancellation requested. Rechecking the actual Host state…', finished: 'Batch completed', finishedDetail: 'Check each row, including skipped or restart-required targets. A successful package install is not sufficient evidence of successful Host activation.',
+      cancelledWait: 'Cancellation requested. Rechecking the actual Host state…', finished: 'Finished', finishedDetail: 'Check each row, including skipped or restart-required targets. A successful package install is not sufficient evidence of successful Host activation.',
       phase: 'Batch phase', 'phase.waiting': 'Waiting', 'phase.running': 'Running', 'phase.finished': 'Finished', 'phase.unknown': 'Unknown', 'phase.interrupted': 'Interrupted',
       steps: 'Observed steps', batchResults: 'Per-plugin results', resultDetails: 'Result and recovery details', noResults: 'No per-plugin results have been retained yet.',
+      timings: 'Recorded phase durations (ms)', 'timing.scanMs': 'Compatibility scan', 'timing.planningMs': 'Prepare update plan', 'timing.prepareMs': 'Final pre-install checks', 'timing.waitMs': 'Wait for Agent tasks', 'timing.executionMs': 'Install, activate and verify', 'timing.commitMs': 'Confirmed task phase', 'timing.totalMs': 'Total after confirmation',
+      proxyTitle: 'Local proxy (this updater only)', proxyHint: 'Affects only this updater’s own version queries and downloads. The official plugin manager and pnpm keep their own network settings, so a proxy here does not speed up installation itself.',
+      proxyLocalOnly: 'Accepts a local http:// proxy only, for example http://127.0.0.1:7890. SOCKS, https proxies, credentials and remote hosts are refused.',
+      proxyEnable: 'Use this proxy', proxyAddress: 'Proxy address', proxySave: 'Save', proxyTest: 'Test connectivity', proxyTesting: 'Testing…',
+      proxySaved: 'Saved. The next version check or download uses this proxy.', proxyTestResult: 'Connectivity result', proxyDirect: 'Direct', proxyViaProxy: 'Through proxy',
+      proxySkipped: 'Not tested (no proxy configured)', proxyOk: 'Reached', proxyFailed: 'Failed', proxyMs: 'time',
+      proxySettingsWarning: 'The saved proxy setting could not be read and stays disabled.',
+      phaseVerifyBefore: 'Checks before install', phaseHost: 'Host remove/install/reload', phaseVerifyAfter: 'Verification after install',
+      itemRawDetail: 'Sanitized details for this plugin', operationRawDetail: 'Sanitized details for this batch',
+      'proxy.code.proxy-connect-refused': 'The proxy refused the CONNECT request.', 'proxy.code.proxy-connect-timeout': 'The proxy did not answer in time.',
+      'proxy.code.proxy-connect-failed': 'The proxy connection failed.', 'proxy.code.proxy-connect-cancelled': 'The proxy connection was cancelled.',
+      'proxy.code.proxy-tls-failed': 'The secure connection through the proxy failed.', 'proxy.code.proxy-url-invalid': 'The proxy address is not valid.',
+      'proxy.code.proxy-scheme-unsupported': 'Only a local http:// proxy is supported.', 'proxy.code.proxy-credentials-unsupported': 'A proxy with credentials is not supported.',
+      'proxy.code.proxy-path-unsupported': 'The proxy address must not contain a path.', 'proxy.code.proxy-host-not-local': 'Only a proxy on this machine is accepted.',
+      'proxy.code.proxy-port-invalid': 'The proxy port is invalid.', 'proxy.code.proxy-settings-write-failed': 'The proxy setting could not be saved.',
+      'proxy.code.proxy-settings-invalid': 'The proxy setting is invalid.', 'proxy.code.network': 'The network request failed.',
+      'proxy.code.proxy-unavailable': 'Local proxy settings are unavailable in this profile.', 'proxy.code.busy': 'Another plugin operation is running.',
+      'proxy.code.timeout': 'The request exceeded its deadline.', 'proxy.code.transport': 'The Host request failed.', 'proxy.code.operation-error': 'The operation failed.',
       'step.checking': 'Checking compatibility', 'step.waiting-for-idle': 'Waiting for safe idle', 'step.preparing': 'Preparing target files', 'step.removing': 'Stopping / removing old version', 'step.installing': 'Installing target', 'step.restoring': 'Restoring previous version', 'step.updating': 'Updating target', 'step.verifying': 'Verifying Host activation',
       pollLost: 'Progress could not be read. The batch may still be waiting or running; no success, failure or rollback is inferred.', pollLimit: 'Automatic progress checks stopped after 15 minutes. The Host batch was not cancelled. Refresh state to continue checking.', checkProgress: 'Check progress again', unknownOperation: 'The recorded outcome is unknown. Recheck installed state before retrying.',
       externalBusy: 'Another plugin-manager operation is running. Wait for it to settle before starting a new batch.',
@@ -99,6 +117,24 @@ window.__ModuleLoader__.load({
       cancelledWait: '已请求取消，正在重新核对宿主实际状态…', finished: '批次已结束', finishedDetail: '请逐项查看失败、跳过和需重启目标。安装命令成功不等于宿主加载成功。',
       phase: '批次阶段', 'phase.waiting': '等待中', 'phase.running': '运行中', 'phase.finished': '已结束', 'phase.unknown': '未知', 'phase.interrupted': '已中断',
       steps: '已观察步骤', batchResults: '逐项更新结果', resultDetails: '结果与恢复详情', noResults: '暂无保留的逐项结果。',
+      timings: '各阶段耗时（毫秒）', 'timing.scanMs': '兼容性扫描', 'timing.planningMs': '准备更新方案', 'timing.prepareMs': '安装前最终检查', 'timing.waitMs': '等待智能体任务结束', 'timing.executionMs': '安装、加载与核验', 'timing.commitMs': '确认后的任务阶段', 'timing.totalMs': '确认后总耗时',
+      proxyTitle: '本地代理（仅本更新器）', proxyHint: '只影响本更新器自己的版本查询和下载。官方插件管理器与 pnpm 使用它们自己的网络设置，因此这里的代理不会加速安装本身。',
+      proxyLocalOnly: '只接受本机 http:// 代理，例如 http://127.0.0.1:7890。SOCKS、https 代理、需要账号密码的代理和远程主机会被拒绝。',
+      proxyEnable: '启用该代理', proxyAddress: '代理地址', proxySave: '保存', proxyTest: '测试连通性', proxyTesting: '测试中…',
+      proxySaved: '已保存。下一次版本检查或下载将使用该代理。', proxyTestResult: '连通性结果', proxyDirect: '直连', proxyViaProxy: '经代理',
+      proxySkipped: '未测试（尚未配置代理）', proxyOk: '已连通', proxyFailed: '失败', proxyMs: '耗时',
+      proxySettingsWarning: '已保存的代理设置无法读取，当前保持关闭。',
+      phaseVerifyBefore: '安装前校验', phaseHost: '宿主卸载/安装/重载', phaseVerifyAfter: '装后核验',
+      itemRawDetail: '此项的脱敏详情', operationRawDetail: '本批次的脱敏详情',
+      'proxy.code.proxy-connect-refused': '代理拒绝了 CONNECT 请求。', 'proxy.code.proxy-connect-timeout': '代理未在时限内响应。',
+      'proxy.code.proxy-connect-failed': '无法建立代理连接。', 'proxy.code.proxy-connect-cancelled': '代理连接已取消。',
+      'proxy.code.proxy-tls-failed': '经代理的安全连接握手失败。', 'proxy.code.proxy-url-invalid': '代理地址无效。',
+      'proxy.code.proxy-scheme-unsupported': '只支持本机 http:// 代理。', 'proxy.code.proxy-credentials-unsupported': '不支持带账号密码的代理。',
+      'proxy.code.proxy-path-unsupported': '代理地址不能包含路径。', 'proxy.code.proxy-host-not-local': '只接受本机代理地址。',
+      'proxy.code.proxy-port-invalid': '代理端口无效。', 'proxy.code.proxy-settings-write-failed': '代理设置保存失败。',
+      'proxy.code.proxy-settings-invalid': '代理设置无效。', 'proxy.code.network': '网络请求失败。',
+      'proxy.code.proxy-unavailable': '当前配置无法使用本地代理设置。', 'proxy.code.busy': '另一个插件操作正在执行。',
+      'proxy.code.timeout': '请求超过时限。', 'proxy.code.transport': '宿主请求失败。', 'proxy.code.operation-error': '操作失败。',
       'step.checking': '检查兼容性', 'step.waiting-for-idle': '等待安全空闲', 'step.preparing': '准备目标文件', 'step.removing': '停止 / 移除旧版', 'step.installing': '安装目标版本', 'step.restoring': '恢复旧版', 'step.updating': '更新目标', 'step.verifying': '验证宿主加载',
       pollLost: '暂时无法读取进展，批次可能仍在等待或运行；不能据此认定成功、失败或回滚。', pollLimit: '自动进展检查达到 15 分钟上限，宿主批次未被取消；刷新状态可继续查看。', checkProgress: '重新检查进展', unknownOperation: '记录中的结果未知，请先核对安装状态，不要直接重试。',
       externalBusy: '其他插件管理操作正在执行，请等待结束后再开始新批次。',
@@ -530,6 +566,75 @@ window.__ModuleLoader__.load({
       'reason.sidebar-dependency-transition-unverified': '历史拒绝原因：旧版固定侧边栏版本对已移除。',
       'info.reviewed-sidebar-client-removal': '历史提示：旧版固定侧边栏版本对已移除。'
     });
+    Object.assign(EN, {
+      scanHint: 'The check changes nothing. Eligible updates can be selected; some blocked plugins offer a separate manual check.',
+      'version.skipped': 'Not included in the online check', skippedVersion: 'Not checked online',
+      'quick.local-source': 'Local install · no online updates', 'quick.not-in-scan': 'Outside online checks',
+      'quick.no-online-replacement': 'Not updatable online in this Host',
+      'quick.manual-update-candidate': 'Online update blocked · manual update may be possible',
+      'quick.manual-update-verified': 'Manual update steps available',
+      manualCheck: 'Check manual update', manualChecking: 'Checking both packages…', manualSteps: 'Manual update steps',
+      manualReadOnly: 'Nothing was installed or scheduled. The package archives were checked; the new version has not been tested in this profile.',
+      manualSave: 'Save these steps before quitting. Recheck if the installed version or source changes. If a local rollback archive is listed, keep it in place.',
+      manualQuit: 'Finish your work and quit DeepSeek Harness completely from the Windows system tray. Closing the window or refreshing the page is not enough.',
+      manualInstall: 'On the DSH computer, use a separate PowerShell window after DSH has fully exited. Do not uninstall the old plugin first.',
+      manualVerify: 'If the command succeeds, reopen DSH. In Plugins, confirm the exact target version and previous enabled state; try the plugin before treating the update as complete.',
+      manualRollback: 'If the new plugin does not work, fully quit DSH again before using this separate rollback command. This restores the package, not settings or data the new version already changed.',
+      manualTarget: 'Install command', manualRestore: 'Rollback command (only if needed)',
+      manualSourceChange: 'This switches from a verified local archive to npm. Rollback uses the original local archive.',
+      manualStop: 'If installation fails or requests build-script approval, stop and check the output. Do not delete the lockfile, grant an exemption, or switch sources to force it.',
+      manualCopyInstall: 'Copy install command', manualCopyRollback: 'Copy rollback command', manualArchiveHashes: 'Archive SHA-256 (checked)',
+      'reason.manual-update-unavailable': 'Manual update could not be verified for this installation. No changes were made.',
+      'reason.manual-update-selection-changed': 'The version or update conditions changed. Check for updates again.',
+      'reason.manual-update-archive-unsupported': 'The archive is outside the supported manual update conditions.',
+      'reason.manual-update-rollback-unverified': 'The exact rollback package could not be verified. Keep the installed version.',
+      'reason.manual-update-cli-unavailable': 'A verified Desktop CLI command could not be prepared for this profile.',
+      noAvailable: 'No plugins can be selected for online batch update.',
+      reportLoading: 'Preparing diagnostic report…', reportUnavailable: 'Could not retrieve the diagnostic report. Try again.',
+      batchApplied: 'All selected items completed.', batchCancelled: 'Batch cancelled.',
+      batchPreflightFailed: 'Pre-update checks did not pass. Installation did not start.',
+      batchFailed: 'The batch did not complete. See the failed item below; later items may have been skipped.',
+      batchRestart: 'One or more items require restarting DSH. Recheck the installed state after restarting.',
+      'reason.file-sharing-conflict-observed': 'A file sharing conflict was observed. Close the application using the file if known, then retry.',
+      showResultDetails: 'Technical details', clientSync: 'Web plugin components', clientSyncFailed: 'Some plugin components did not load in this page',
+      clientSyncRetryHelp: 'This is separate from installation and Host activation. Retry below or refresh this page when convenient; neither action reinstalls the plugin.',
+      clientSyncRefreshFirst: 'A script loaded without registering its component. Refresh this page first; refreshing does not reinstall the plugin.',
+    });
+    Object.assign(ZH, {
+      intro: '检查支持的来源是否有兼容正式版，勾选后批量更新；不退出 DSH，逐项查看结果。',
+      scanHint: '检查不会修改插件。符合条件的更新可以勾选；部分无法在线替换的插件可另行核验手动更新。',
+      'version.skipped': '不参与在线版本检查', skippedVersion: '不参与在线检查',
+      'quick.local-source': '本地安装 · 不参与在线更新', 'quick.not-in-scan': '不参与在线检查',
+      'quick.no-online-replacement': '当前宿主无法在线替换',
+      'quick.manual-update-candidate': '不能在线替换 · 可检查手动更新',
+      'quick.manual-update-verified': '已核验手动更新包',
+      manualCheck: '核验手动更新', manualChecking: '正在核验新版和回退包…', manualSteps: '手动更新步骤',
+      manualReadOnly: '未安装插件，也未安排重启。已核验新旧归档，尚未在你的配置中运行新版。',
+      manualSave: '退出前请保存步骤。当前版本或来源变动后，请重新核验。如果回退使用本地归档，请保留原文件。',
+      manualQuit: '完成手头工作后，在 Windows 系统托盘彻底退出 DeepSeek Harness。仅关闭窗口或刷新页面不算退出。',
+      manualInstall: '确认 DSH 已完全退出后，在运行 DSH 的电脑上另开 PowerShell 执行。无需先卸载旧版。',
+      manualVerify: '命令成功后重新打开 DSH。在「插件」页核对确切版本和原先的启用状态，再试用插件，确认新版确实生效。',
+      manualRollback: '若新版不能正常使用，先再次彻底退出 DSH，再单独执行下面的回退命令。回退只恢复安装包，不撤销新版已经写入的设置或数据。',
+      manualTarget: '安装命令', manualRestore: '回退命令（仅在需要时执行）',
+      manualSourceChange: '这会把已核验的本地归档安装切换为 npm 安装；回退仍使用原本地归档。',
+      manualStop: '若安装失败或要求批准构建脚本，请先停下查看输出。不要删锁文件、开豁免或换源强装。',
+      manualCopyInstall: '复制安装命令', manualCopyRollback: '复制回退命令', manualArchiveHashes: '已核验归档的 SHA-256',
+      'reason.manual-update-unavailable': '未能为当前安装核验手动更新。未做任何更改。',
+      'reason.manual-update-selection-changed': '版本或更新条件已变，请重新检查。',
+      'reason.manual-update-archive-unsupported': '归档不满足手动更新条件。',
+      'reason.manual-update-rollback-unverified': '无法核验确切的回退包，请保留当前安装。',
+      'reason.manual-update-cli-unavailable': '无法为当前配置生成已核对的 Desktop 命令。',
+      noAvailable: '目前没有可批量在线更新的插件。',
+      reportLoading: '正在生成诊断报告…', reportUnavailable: '未能获取诊断报告，请重试。',
+      batchApplied: '所选项目均已完成。', batchCancelled: '批次已取消。',
+      batchPreflightFailed: '更新前检查未通过，没有开始安装。',
+      batchFailed: '批次未全部完成。请查看失败项的原因；后续项目可能已跳过。',
+      batchRestart: '有项目需要重启 DSH。重启后请重新检查安装状态。',
+      'reason.file-sharing-conflict-observed': '有插件文件正在被占用。请先完成相关工作，再重试。',
+      showResultDetails: '技术详情', clientSync: '网页插件组件', clientSyncFailed: '部分插件组件未能在当前页面加载',
+      clientSyncRetryHelp: '这与安装和宿主加载结果分开。可先重试，仍失败时择机刷新当前页面；这两步都不会重装插件。',
+      clientSyncRefreshFirst: '脚本已加载，但未注册网页组件。请先刷新当前页面；刷新不会重装插件。',
+    });
     const githubReasonAliases = {
       'self-github-tree-mode-unsupported': 'self-github-tree-unsupported', 'self-github-tree-path-unsupported': 'self-github-tree-unsupported',
       'self-github-tree-size-unsupported': 'self-github-tree-unsupported', 'self-github-tree-invalid': 'self-github-tree-unsupported',
@@ -545,6 +650,47 @@ window.__ModuleLoader__.load({
 .pud-note{padding:12px 14px;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;background:var(--dsw-alias-card-fill);margin:12px 0;overflow-wrap:anywhere}.pud-error{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}.pud-warning{border-color:var(--dsw-alias-state-warn-primary)}.pud-status{display:inline-flex;align-items:center;padding:2px 8px;border-radius:5px;border:1px solid var(--dsw-alias-border-l3);font-size:12px;background:var(--dsw-alias-bg-module-platform);white-space:nowrap}.pud-status[data-state=active],.pud-status[data-state=applied],.pud-status[data-state=updated],.pud-status[data-state=restored],.pud-status[data-state=verified],.pud-status[data-state=up-to-date]{color:var(--dsw-alias-state-success-primary)}.pud-status[data-state=failed],.pud-status[data-state=error],.pud-status[data-state=missing]{color:var(--dsw-alias-state-error-primary)}.pud-status[data-state=blocked],.pud-status[data-state=recovery-required],.pud-status[data-state=unknown],.pud-status[data-state=restart-required],.pud-status[data-state=waiting]{color:var(--dsw-alias-state-warn-label)}.pud-definition{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0}.pud-definition dt{color:var(--dsw-alias-label-secondary)}.pud-definition dd{margin:0;overflow-wrap:anywhere}.pud-break{overflow-wrap:anywhere;word-break:break-word}.pud-list{margin:7px 0;padding-left:22px}.pud-table-wrap{overflow:auto;max-height:460px}.pud-table{border-collapse:collapse;width:100%;font:inherit;font-size:12px;min-width:620px}.pud-table th,.pud-table td{text-align:left;padding:10px 9px;border-bottom:1px solid var(--dsw-alias-border-l2);vertical-align:top}.pud-table th{color:var(--dsw-alias-label-secondary);font-weight:500;white-space:nowrap;background:var(--dsw-alias-bg-layer-1);position:sticky;top:0;z-index:1}.pud-table td:first-child{width:28px}.pud-table .pud-package-cell{min-width:170px;max-width:300px}.pud-table tr[data-open=true]{background:var(--dsw-alias-interactive-bg-hover-solid)}.pud-check{accent-color:var(--dsw-alias-state-business-primary);width:16px;height:16px;cursor:pointer;margin:3px 0;flex:none}.pud-check:disabled{cursor:not-allowed}.pud-json{background:var(--dsw-alias-bg-module-platform);border-radius:7px;padding:12px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:11.5px;line-height:1.6;color:var(--dsw-alias-label-secondary);margin:10px 0 0}.pud-record{padding:12px 0;border-top:1px solid var(--dsw-alias-border-l2)}.pud-record summary{cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:28px}.pud-record-heading{font-weight:500}.pud-small{font-size:12px}.pud-footer{justify-content:space-between;margin-top:14px}.pud-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.pud-detail-head h2{margin:0}.pud-spinner{display:inline-block;width:12px;height:12px;border:2px solid var(--dsw-alias-border-l3);border-top-color:var(--dsw-alias-label-secondary);border-radius:50%;animation:pud-spin 1s linear infinite}@keyframes pud-spin{to{transform:rotate(360deg)}}
 .pud-dialog{padding:22px;border:1px solid var(--dsw-alias-border-l3);border-radius:14px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;width:620px;max-width:calc(100vw - 40px);max-height:calc(100vh - 48px);overflow:auto;box-sizing:border-box}.pud-dialog::backdrop{background:var(--dsw-alias-bg-mask-3)}.pud-dialog h2{font-size:17px;line-height:1.4;margin:0 0 12px}.pud-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}.pud-ack{display:flex;gap:10px;align-items:flex-start;margin-top:16px;cursor:pointer}.pud-dialog-list{max-height:210px;overflow:auto;margin:12px 0;padding:0;list-style:none}.pud-dialog-list li{padding:9px 0;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .pud-spinner{width:13px;height:13px;box-sizing:border-box;flex:none;display:inline-block;border:2px solid currentColor;border-inline-end-color:var(--dsw-alias-bg-skeleton);border-radius:50%;animation:pud-spin .8s linear infinite}@keyframes pud-spin{to{transform:rotate(360deg)}}.pud-progress{padding:12px 14px;margin:12px 0;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;background:var(--dsw-alias-card-fill)}.pud-progress-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;font-size:12px}.pud-progress-track{height:6px;border-radius:3px;background:var(--dsw-alias-bg-skeleton);overflow:hidden}.pud-progress-bar{height:100%;border-radius:3px;background:var(--dsw-alias-state-business-primary);transition:width .3s ease}.pud-policy{margin:14px 0;padding:14px;border:1px solid var(--dsw-alias-border-l3);border-radius:9px;display:grid;gap:12px}.pud-policy legend{padding:0 5px;font-weight:600}.pud-policy-choice{display:flex;align-items:flex-start;gap:9px;cursor:pointer}.pud-policy-choice input{margin-top:4px;accent-color:var(--dsw-alias-state-business-primary)}.pud-policy-choice small{display:block;margin-top:3px;color:var(--dsw-alias-label-secondary)}.pud-stop-confirm{border-color:var(--dsw-alias-state-error-primary)}.pud-impact{color:var(--dsw-alias-state-warn-label)}
+/* Use the available panel width rather than the window width: the Host sidebar can narrow it. */
+.pud-input{display:block;width:100%;max-width:340px;margin-top:4px;padding:7px 9px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l3);border-radius:7px;background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:inherit}
+.pud-input:disabled{color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2)}
+.pud-notice{color:var(--dsw-alias-state-success-primary)}
+.pud-table-region{container-type:inline-size;min-width:0}
+.pud-footer + .pud-table-region{margin-top:10px}
+.pud-table-region .pud-table{min-width:0;table-layout:fixed}
+.pud-table-region th,.pud-table-region td{white-space:normal;overflow-wrap:anywhere}
+.pud-table-region td:first-child{width:auto}
+.pud-table-region .pud-package-cell{min-width:0;max-width:none}
+.pud-table-region .pud-status{max-width:100%;box-sizing:border-box;white-space:normal;display:inline-block;overflow-wrap:anywhere}
+.pud-table-region .pud-definition{grid-template-columns:minmax(0,1fr);gap:2px}
+.pud-table-region .pud-definition dd:not(:last-child){margin-bottom:6px}
+.pud-list-table th:nth-child(1){width:3.4em}
+.pud-list-table th:nth-child(3),.pud-list-table th:nth-child(4){width:13%}
+.pud-list-table th:nth-child(5){width:20%}
+.pud-list-table th:nth-child(6){width:17%}
+.pud-results-table th:nth-child(2),.pud-results-table th:nth-child(3){width:9%}
+.pud-results-table th:nth-child(4){width:14%}
+.pud-results-table th:nth-child(5){width:27%}
+.pud-results-table th:nth-child(6){width:18%}
+.pud-results-table .pud-result-row td{border-bottom:0}
+.pud-results-table .pud-result-details td{padding-top:0}
+
+.pud-result-details pre,.pud-report-view pre{max-width:100%;box-sizing:border-box;overflow:auto}
+.pud-cell-label{display:none}
+@container (max-width:720px){
+  .pud-table-region .pud-table{display:block}
+  .pud-table-region thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .pud-table-region tbody{display:block}
+  .pud-table-region tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--dsw-alias-border-l2)}
+  .pud-table-region tbody td,.pud-table-region tbody td:first-child{display:block;min-width:0;width:auto;padding:0;border-bottom:0}
+  .pud-table-region tbody td.pud-full-cell{grid-column:1/-1}
+  .pud-list-table tbody tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .pud-list-table td:first-child{grid-column:1;grid-row:1;justify-self:start}
+  .pud-list-table td.pud-package-cell{grid-column:1/-1;grid-row:1;margin-inline-start:34px}
+  .pud-cell-label{display:block;color:var(--dsw-alias-label-secondary);margin-bottom:2px;font-size:11px}
+  .pud-table-region .pud-result-row{padding-bottom:8px}
+  .pud-table-region .pud-result-details{padding-top:8px}
+  .pud-table-region .pud-btn{max-width:100%;text-align:start}
+}
 @media(hover:hover){.pud-btn:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover-solid)}.pud-btn-primary:not(:disabled):hover{background:var(--dsw-alias-button-primary-hover)}}@media(max-width:680px){.pud-page{padding-top:22px}.pud-toolbar{width:100%}.pud-card{padding:14px}.pud-definition{grid-template-columns:1fr;gap:2px}.pud-definition dd{margin-bottom:9px}.pud-dialog-actions{flex-wrap:wrap}.pud-dialog-actions .pud-btn{flex:1}.pud-footer{align-items:flex-start}}@media(pointer:coarse){.pud-btn{min-height:40px}.pud-check{width:19px;height:19px}}@media(prefers-reduced-motion:reduce){.pud-spinner{animation:none}.pud-btn{transition:none}}
 `;
     const array = value => Array.isArray(value) ? value : [];
@@ -563,7 +709,7 @@ window.__ModuleLoader__.load({
     const hasVersionStates = item => !!item && (Object.hasOwn(item, 'versionStatus') || Object.hasOwn(item, 'updateStatus'));
     const versionStates = item => {
       if (hasVersionStates(item)) return {
-        version: ['available', 'up-to-date', 'no-compatible-version', 'unknown', 'error', 'not-checked'].includes(item.versionStatus) ? item.versionStatus : 'unknown',
+        version: ['available', 'up-to-date', 'no-compatible-version', 'unknown', 'error', 'not-checked', 'skipped'].includes(item.versionStatus) ? item.versionStatus : 'unknown',
         update: ['available', 'blocked', 'no-update', 'not-checked'].includes(item.updateStatus) ? item.updateStatus : 'blocked',
       };
       const version = item?.status === 'not-checked' ? 'not-checked' : item?.status === 'error' ? 'error'
@@ -578,9 +724,14 @@ window.__ModuleLoader__.load({
       if (item?.preflightError) return 'preflight-failed';
       const states = versionStates(item), reasons = array(item?.reasons);
       if (states.version === 'not-checked') return 'not-checked';
+      if (states.version === 'skipped') return item?.sourceKind === 'local' ? 'local-source' : 'not-in-scan';
       if (states.version === 'error') return 'check-failed';
       if (states.update === 'available') return 'available';
-      if (states.version === 'up-to-date' || states.update === 'no-update') return 'up-to-date';
+      if (item?.manualUpdate?.status === 'verified') return 'manual-update-verified';
+      if (item?.manualUpdate?.status === 'candidate') return 'manual-update-candidate';
+      if (states.version === 'no-compatible-version') return 'no-compatible';
+      if (states.version === 'up-to-date') return 'up-to-date';
+      if (reasons.includes('dependency-runtime-reload-unverified')) return 'no-online-replacement';
       if (reasons.some(reason => ['host-dependency', 'host-runtime-dependencies', 'native-or-shared-runtime', 'core-service-takeover'].includes(reason))) return 'unavailable';
       if (reasons.some(reason => ['restart-required', 'dependency-runtime-reload-unverified', 'unmanaged-plugin'].includes(reason))) return 'needs-restart';
       if (reasons.some(reason => ['wsl-declaration-review-required', 'wsl-structure-changed', 'wsl-foreign-preset-module', 'peer-graph-change', 'dependency-graph-changed', 'declaration-changed'].includes(reason))) return 'unavailable';
@@ -604,6 +755,7 @@ window.__ModuleLoader__.load({
     const versionDisplay = item => {
       const { version } = versionStates(item);
       if (version === 'not-checked') return { value: '', label: 'notChecked' };
+      if (version === 'skipped') return { value: '', label: 'skippedVersion' };
       if (version === 'up-to-date') return { value: string(item?.version), label: 'installedVersionShown' };
       if (string(item?.latestVersion) && version === 'available') return { value: item.latestVersion, label: 'compatibleVersionShown' };
       if (string(item?.latestPublishedVersion)) return { value: item.latestPublishedVersion, label: 'publishedVersionShown', note: version === 'no-compatible-version' ? 'notCompatibleCandidate' : 'candidateUnconfirmed' };
@@ -680,7 +832,7 @@ window.__ModuleLoader__.load({
         h('p', { style: { margin: 0 }, 'data-update-status': states.update },
           h('strong', null, t('onlineUpdate') + ': '), h('span', { className: states.update === 'blocked' ? 'pud-impact' : '' }, states.update === 'blocked' && item?.packagePreflight?.status === 'failed' ? localText(t, 'reason.' + string(item.packagePreflight.code), t('update.blocked'))
             : states.update === 'available' && item?.packagePreflight?.status === 'passed' ? t('update.preflight-passed') : localText(t, 'update.' + states.update, t('unknown')))),
-        states.version !== 'not-checked' ? h('p', { className: 'pud-muted pud-small pud-break', style: { margin: '5px 0 0' }, 'data-testid': 'pud-query-source' },
+        states.version !== 'not-checked' && states.version !== 'skipped' ? h('p', { className: 'pud-muted pud-small pud-break', style: { margin: '5px 0 0' }, 'data-testid': 'pud-query-source' },
           t('querySource') + ': ', github ? t('queryGithubSource') : origin || t('querySourceUnknown'), ' · ', t('querySourceScope')) : null,
         item?.status === 'recovery-required' ? h(Badge, { value: 'recovery-required', t }) : null);
     }
@@ -696,15 +848,40 @@ window.__ModuleLoader__.load({
         shown.value ? h('p', { className: 'pud-muted pud-small', style: { margin: '4px 0 0' } }, t(shown.label)) : null,
         shown.note ? h('p', { className: 'pud-muted pud-small', style: { margin: '4px 0 0' } }, t(shown.note)) : null);
     }
-    function SourceDetails({ value, t }) {
+    function SourceDetails({ value, t, label = 'detail' }) {
       const raw = jsonOf(value), preview = raw.length > 24000 ? raw.slice(0, 24000) : raw;
       const [copied, setCopied] = useState(false), [error, setError] = useState('');
       useEffect(() => { setCopied(false); setError(''); }, [value]);
-      return h('div', null, h('div', { className: 'pud-inline' }, h('span', { className: 'pud-muted pud-small' }, t('detail')),
+      return h('div', null, h('div', { className: 'pud-inline' }, label ? h('span', { className: 'pud-muted pud-small' }, t(label)) : null,
         h('button', { type: 'button', className: 'pud-btn pud-btn-compact', onClick: async () => { try { await navigator.clipboard.writeText(jsonOf(value)); setCopied(true); setError(''); } catch { setError(t('copyFailed')); } } }, t(copied ? 'copied' : 'copy'))),
         error ? h('p', { className: 'pud-error', role: 'alert' }, error) : null,
         raw.length > preview.length ? h('p', { className: 'pud-muted pud-small' }, t('detailTruncated')) : null,
         h('pre', { className: 'pud-json', tabIndex: 0 }, preview));
+    }
+    function ManualUpdateSteps({ guide, t }) {
+       const [copyState, setCopyState] = useState('');
+       const sourceNotice = guide.source === 'derived-archive' ? t('manualSourceChange') : '';
+       const command = key => guide.setup + '\n' + guide[key];
+       const copy = async key => {
+         try { await navigator.clipboard.writeText(command(key)); setCopyState(key); }
+         catch { setCopyState('failed'); }
+       };
+       const commandBlock = (key, label) => h('div', null,
+         h('pre', { className: 'pud-json', tabIndex: 0, 'aria-label': t(label) }, command(key)),
+         h('button', { type: 'button', className: 'pud-btn pud-btn-compact', onClick: () => copy(key) }, t(key === 'install' ? 'manualCopyInstall' : 'manualCopyRollback')),
+         h('span', { role: 'status', className: 'pud-muted' }, copyState === key ? ' ' + t('copied') : copyState === 'failed' ? ' ' + t('copyFailed') : ''));
+       return h('details', { open: true, className: 'pud-small pud-break', 'data-testid': 'pud-manual-update-steps' },
+         h('summary', { 'aria-label': t('manualSteps') + ' · ' + guide.name }, t('manualSteps')),
+         h('p', null, t('manualReadOnly')),
+         sourceNotice ? h('p', { className: 'pud-impact' }, sourceNotice) : null,
+         h('p', null, t('manualSave')),
+         h('ol', { className: 'pud-list' },
+           h('li', null, t('manualQuit')),
+           h('li', null, t('manualInstall'), commandBlock('install', 'manualTarget')),
+           h('li', null, t('manualVerify')),
+           h('li', null, t('manualRollback'), commandBlock('rollback', 'manualRestore'))),
+         h('p', { className: 'pud-muted' }, t('manualStop')),
+         h('details', null, h('summary', null, t('manualArchiveHashes')), h('pre', { className: 'pud-json', tabIndex: 0 }, guide.from + ': ' + guide.previousSha256 + '\n' + guide.to + ': ' + guide.targetSha256)));
     }
     function DetailArchiveCheck({ subject, t, openPanel }) {
       const [item, setItem] = useState(null), [pending, setPending] = useState(false), [notice, setNotice] = useState('');
@@ -779,9 +956,12 @@ window.__ModuleLoader__.load({
       const failures = array(state?.failures), [retrying, setRetrying] = useState(false), [retryError, setRetryError] = useState('');
       const known = !!state && typeof state.syncing === 'boolean' && Array.isArray(state.failures);
       const status = !known ? 'clientSyncUnknown' : state.syncing || retrying ? 'clientSyncing' : failures.length ? 'clientSyncFailed' : 'clientSyncIdle';
+      const affected = failures.slice(0, 6).map(failure => string(failure.id)).filter(Boolean);
+      const registrationFailed = failures.some(failure => /loaded without registering/i.test(string(failure.message)));
       return h('section', { className: 'pud-card', 'data-testid': 'pud-client-sync', 'aria-live': 'polite' },
         h('h2', null, t('clientSync')), h('p', { className: failures.length || retryError ? 'pud-warning' : '' }, t(status)),
-        h('p', { className: 'pud-muted pud-small' }, t('clientSyncHelp')),
+        affected.length ? h('p', { className: 'pud-break', 'data-testid': 'pud-client-sync-affected' }, affected.join(' · ')) : null,
+        h('p', { className: 'pud-muted pud-small' }, t(registrationFailed ? 'clientSyncRefreshFirst' : failures.length ? 'clientSyncRetryHelp' : 'clientSyncHelp')),
         failures.length ? h('details', null, h('summary', null, t('detail') + ' (' + failures.length + ')'),
           h('ul', { className: 'pud-list' }, ...failures.slice(0, 20).map((failure, i) => h('li', { key: string(failure.id) || i }, string(failure.id), ' · ', boundedText(failure.message, 2000))))) : null,
         retryError ? h('p', { className: 'pud-error', role: 'alert' }, retryError) : null,
@@ -790,26 +970,122 @@ window.__ModuleLoader__.load({
           try { await retryClient(); } catch { setRetryError(t('requestFailed')); } finally { setRetrying(false); }
         } }, t('clientSyncRetry')) : null);
     }
-    function BatchTable({ items, t, onRestore, busy = false, recoveries, onReport, reportNotice }) {
-      const rows = array(items).map((item, i) => {
+    const proxyCodeText = (t, code) => code ? localText(t, 'proxy.code.' + code, code) : '';
+    /** Local proxy preference for this updater's own downloads, plus a two-leg connectivity check. */
+    function ProxyPanel({ t, read, busy }) {
+      const [settings, setSettings] = useState(null), [enabled, setEnabled] = useState(false), [address, setAddress] = useState('');
+      const [pending, setPending] = useState(''), [notice, setNotice] = useState(null), [result, setResult] = useState(null);
+      useEffect(() => {
+        let alive = true;
+        read('proxy').then(answer => { if (!alive) return; setSettings(answer); setEnabled(answer?.enabled === true); setAddress(string(answer?.url)); })
+          .catch(issue => { if (alive) setNotice({ kind: 'failed', code: string(issue?.code) || 'operation-error' }); });
+        return () => { alive = false; };
+      }, [read]);
+      const save = async () => {
+        setPending('save'); setNotice(null);
+        try {
+          const answer = await read('save-proxy', { enabled, url: address }, 'POST');
+          setSettings(answer); setEnabled(answer?.enabled === true); setAddress(string(answer?.url)); setNotice({ kind: 'saved' });
+        } catch (issue) { setNotice({ kind: 'failed', code: string(issue?.code) || 'operation-error' }); }
+        finally { setPending(''); }
+      };
+      const test = async () => {
+        setPending('test'); setNotice(null);
+        try { setResult(await read('test-proxy', { enabled, url: address }, 'POST', 45000)); setNotice({ kind: 'tested' }); }
+        catch (issue) { setNotice({ kind: 'failed', code: string(issue?.code) || 'operation-error' }); }
+        finally { setPending(''); }
+      };
+      const leg = (label, value) => h('div', { className: 'pud-small' },
+        h('strong', null, t(label) + ': '), value?.status === 'ok' ? t('proxyOk') : value?.status === 'skipped' ? t('proxySkipped') : t('proxyFailed'),
+        Number.isSafeInteger(value?.ms) ? h('span', { className: 'pud-muted' }, ' · ' + t('proxyMs') + ' ' + value.ms + ' ms') : null,
+        Number.isInteger(value?.statusCode) ? h('span', { className: 'pud-muted' }, ' · HTTP ' + value.statusCode) : null,
+        value?.status === 'failed' && value.code ? h('span', { className: 'pud-muted pud-break' }, ' · ' + proxyCodeText(t, value.code)) : null);
+      return h('section', { 'data-testid': 'pud-proxy', 'aria-live': 'polite' },
+        h('h2', null, t('proxyTitle')),
+        h('p', { className: 'pud-muted pud-small' }, t('proxyHint')),
+        h('p', { className: 'pud-muted pud-small' }, t('proxyLocalOnly')),
+        h('label', { className: 'pud-policy-choice' }, h('input', { type: 'checkbox', className: 'pud-check', checked: enabled, disabled: busy || !!pending,
+          'data-testid': 'pud-proxy-enabled', onChange: event => setEnabled(event.target.checked === true) }), h('span', null, t('proxyEnable'))),
+        h('label', { className: 'pud-small', style: { display: 'block', margin: '8px 0' } }, t('proxyAddress'),
+          h('input', { type: 'text', className: 'pud-input', value: address, disabled: busy || !!pending, spellCheck: false,
+            placeholder: 'http://127.0.0.1:7890', 'aria-label': t('proxyAddress'), 'data-testid': 'pud-proxy-url',
+            onChange: event => setAddress(event.target.value) })),
+        h('div', { className: 'pud-inline' },
+          h('button', { type: 'button', className: 'pud-btn', disabled: busy || !!pending, 'data-testid': 'pud-proxy-save', onClick: () => save() }, t('proxySave')),
+          h('button', { type: 'button', className: 'pud-btn', disabled: busy || !!pending, 'data-testid': 'pud-proxy-test', onClick: () => test() },
+            pending === 'test' ? h('span', { className: 'pud-spinner', 'aria-hidden': true }) : null, t(pending === 'test' ? 'proxyTesting' : 'proxyTest'))),
+        notice?.kind === 'saved' ? h('p', { className: 'pud-notice pud-small', role: 'status', 'data-testid': 'pud-proxy-notice' }, t('proxySaved')) : null,
+        notice?.kind === 'failed' ? h('p', { className: 'pud-error pud-small', role: 'alert', 'data-testid': 'pud-proxy-notice' }, proxyCodeText(t, notice.code) || t('requestFailed')) : null,
+        result ? h('div', { className: 'pud-note pud-small', 'data-testid': 'pud-proxy-result' },
+          h('strong', null, t('proxyTestResult')),
+          leg('proxyDirect', result.direct), leg('proxyViaProxy', result.viaProxy),
+          string(result.proxy) ? h('p', { className: 'pud-muted pud-small' }, t('proxyAddress') + ': ' + string(result.proxy)) : h('p', { className: 'pud-muted pud-small' }, t('proxySkipped'))) : null,
+        settings?.warning ? h('p', { className: 'pud-warning pud-small', role: 'status' }, t('proxySettingsWarning')) : null);
+    }
+    const cellLabel = (key, t) => h('span', { className: 'pud-cell-label', 'aria-hidden': true }, t(key));
+    /** Split one plugin's work into our checks, the Host's own install, and our verification after it. */
+    const phaseText = (item, t) => [['phaseVerifyBefore', item?.verifyBeforeMs], ['phaseHost', item?.hostMs], ['phaseVerifyAfter', item?.verifyAfterMs]]
+      .filter(([, value]) => Number.isSafeInteger(value) && value >= 0)
+      .map(([key, value]) => t(key) + ' ' + value + ' ms').join(' · ');
+    function BatchSummary({ record, t }) {
+      const outcome = string(record?.outcome);
+      const label = outcome === 'cancelled' ? 'batchCancelled' : record?.failurePhase === 'preflight' ? 'batchPreflightFailed'
+        : outcome === 'applied' ? 'batchApplied' : outcome === 'restart-required' ? 'batchRestart'
+          : outcome === 'failed' ? 'batchFailed' : 'unknownOperation';
+      const code = string(record?.errorCode), diagnostic = boundedText(record?.error, 400);
+      const reason = code ? localText(t, 'reason.' + code, diagnostic || code) : diagnostic;
+      return h('div', { role: 'status', className: 'pud-note' + (outcome === 'applied' || outcome === 'cancelled' ? '' : ' pud-warning'), 'data-testid': 'pud-batch-outcome' },
+        h('strong', null, t(label)), outcome !== 'cancelled' && reason ? h('div', { className: 'pud-small pud-break' }, reason) : null);
+    }
+    const reportTargetKey = (name, id) => `${id ?? ''}:${name ?? ''}`;
+    function ReportButton({ name, id, onReport, reportNotice, t, all = false, testId }) {
+      const state = reportNotice?.target === reportTargetKey(name, id) ? reportNotice.state : '';
+      return h('button', { type: 'button', className: 'pud-btn' + (all ? '' : ' pud-btn-compact'), disabled: state === 'loading',
+        'aria-busy': state === 'loading', 'data-testid': testId ?? (all ? 'pud-copy-report-all' : 'pud-copy-report'), title: t('reportHint'),
+        onClick: () => onReport(name, id) },
+        t(state === 'loading' ? 'reportLoading' : state === 'copied' ? 'copied' : state === 'unavailable' ? 'reportUnavailable' : all ? 'copyReportAll' : 'copyReport'));
+    }
+    function BatchTable({ items, t, onRestore, busy = false, recoveries, onReport, operationId, reportNotice }) {
+      const [expanded, setExpanded] = useState('');
+      const rows = array(items).flatMap((item, i) => {
         const recovery = recoveries?.get(item.name);
         const canRecover = recoveryEligible(recovery) && !!string(item.recoveryId) && item.recoveryId === recovery.recoveryId;
-        return h('tr', { key: string(item.name) || i },
-        h('td', { className: 'pud-break pud-package-cell' }, valueOf(item.name, t('noValue'))),
-        h('td', null, valueOf(item.from, t('noValue'))), h('td', null, valueOf(item.to, t('noValue'))),
-        h('td', null, h(Badge, { value: resultStatus(item), t }),
-          durationText(item.ms) ? h('div', { className: 'pud-muted pud-small', 'data-testid': 'pud-item-duration' }, durationText(item.ms)) : null),
-        h('td', null, item.restoreKind === 'restart-required-removal' ? h('p', { className: 'pud-warning pud-small', 'data-testid': 'pud-restart-rollback' }, t('restartRollback')) : null,
-           h(Verification, { verification: item.verification, t }),
-           item.restore ? h('div', { className: 'pud-note pud-small' }, t('recoveryOutcome'), ' · ', h(Badge, { value: string(item.restore.application) || 'unknown', prefix: 'outcome', t }), h(Verification, { verification: item.restoreVerification, t })) : null),
-        h('td', null, canRecover && typeof onRestore === 'function' ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: busy, onClick: () => onRestore(item.name), 'data-testid': 'pud-item-restore' }, t('restore')) : null,
-          typeof onReport === 'function' && ['failed', 'unknown', 'restart-required'].includes(string(item.status))
-            ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', 'data-testid': 'pud-copy-report', title: t('reportHint'), onClick: () => onReport(item.name) }, t(reportNotice === 'copied:' + item.name ? 'reportCopied' : 'copyReport')) : null,
-          h('details', null, h('summary', null, t('detail')), h(SourceDetails, { value: item, t }))));
+        const key = string(item.name) || String(i), open = expanded === key;
+        const code = string(item.result?.error?.code) || string(item.diagnostic);
+        const diagnostic = boundedText(item.result?.error?.diagnostic, 400);
+        const reason = code ? localText(t, 'reason.' + code, diagnostic || code) : diagnostic;
+        const row = h('tr', { key, role: 'row', className: 'pud-result-row' },
+          h('td', { role: 'cell', className: 'pud-break pud-package-cell pud-full-cell' }, h('strong', null, valueOf(item.name, t('noValue')))),
+          h('td', { role: 'cell' }, cellLabel('from', t), valueOf(item.from, t('noValue'))),
+          h('td', { role: 'cell' }, cellLabel('to', t), valueOf(item.to, t('noValue'))),
+          h('td', { role: 'cell', className: 'pud-full-cell' }, cellLabel('status', t), h(Badge, { value: resultStatus(item), t }),
+            durationText(item.ms) ? h('div', { className: 'pud-muted pud-small', 'data-testid': 'pud-item-duration' }, durationText(item.ms)) : null,
+            reason && ['failed', 'unknown', 'skipped'].includes(item.status) ? h('div', { className: 'pud-small pud-break', 'data-testid': 'pud-item-reason' }, reason) : null),
+          h('td', { role: 'cell', className: 'pud-full-cell' }, item.restoreKind === 'restart-required-removal' ? h('p', { className: 'pud-warning pud-small', 'data-testid': 'pud-restart-rollback' }, t('restartRollback')) : null,
+            item.verification ? h(Verification, { verification: item.verification, t }) : null,
+            item.restore ? h('div', { className: 'pud-note pud-small' }, t('recoveryOutcome'), ' · ', h(Badge, { value: string(item.restore.application) || 'unknown', prefix: 'outcome', t }), item.restoreVerification ? h(Verification, { verification: item.restoreVerification, t }) : null) : null),
+          h('td', { role: 'cell', className: 'pud-full-cell' }, h('div', { className: 'pud-inline' },
+            canRecover && typeof onRestore === 'function' ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: busy, onClick: () => onRestore(item.name), 'data-testid': 'pud-item-restore' }, t('restore')) : null,
+            typeof onReport === 'function' && ['failed', 'unknown', 'restart-required'].includes(string(item.status))
+              ? h(ReportButton, { name: item.name, id: operationId, onReport, reportNotice, t }) : null,
+            h('button', { type: 'button', className: 'pud-btn pud-btn-compact', 'aria-expanded': open, 'data-testid': 'pud-result-detail-toggle', onClick: () => setExpanded(current => current === key ? '' : key) }, t('showResultDetails')))));
+        return open ? [row, h('tr', { key: key + ':details', role: 'row', className: 'pud-result-details' },
+          h('td', { colSpan: 6, role: 'cell', className: 'pud-full-cell' },
+            phaseText(item, t) ? h('p', { className: 'pud-muted pud-small', 'data-testid': 'pud-item-phases' }, phaseText(item, t)) : null,
+            h(SourceDetails, { value: item, t, label: 'itemRawDetail' })))] : [row];
       });
-      const head = h('thead', null, h('tr', null,
-        h('th', null, t('package')), h('th', null, t('from')), h('th', null, t('to')), h('th', null, t('status')), h('th', null, t('packageVerification') + ' / ' + t('hostVerification')), h('th', null, t('resultDetails'))));
-      return h('div', { className: 'pud-table-wrap' }, h('table', { className: 'pud-table' }, head, h('tbody', null, ...rows)));
+      const head = h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' },
+        ...['package', 'from', 'to', 'status', 'packageVerification', 'resultDetails'].map(key => h('th', { key, scope: 'col', role: 'columnheader' }, key === 'packageVerification' ? t(key) + ' / ' + t('hostVerification') : t(key)))));
+      return h('div', { className: 'pud-table-region' },
+        h('table', { role: 'table', className: 'pud-table pud-results-table' }, head, h('tbody', { role: 'rowgroup' }, ...rows)));
+    }
+    function TimingDetails({ value, t }) {
+      const timings = value?.timings;
+      const keys = ['scanMs', 'planningMs', 'prepareMs', 'waitMs', 'executionMs', 'commitMs', 'totalMs'];
+      const rows = keys.filter(key => Number.isSafeInteger(timings?.[key]) && timings[key] >= 0).flatMap(key => [
+        h('dt', { key: key + ':label' }, t('timing.' + key)), h('dd', { key: key + ':value' }, String(timings[key]))]);
+      return rows.length ? h('section', { className: 'pud-small', 'data-testid': 'pud-operation-timings' },
+        h('strong', null, t('timings')), h('dl', { className: 'pud-definition' }, ...rows)) : null;
     }
     function Record({ record, t, locale, onRestore, busy, recoveries, onReport, reportNotice }) {
       const result = record?.result ?? record?.event ?? {}; const items = array(record?.items); const outcome = string(result.application) || string(record?.outcome) || 'unknown';
@@ -817,7 +1093,8 @@ window.__ModuleLoader__.load({
         h('span', { className: 'pud-record-heading pud-break' }, valueOf(record?.package ?? record?.target, items.length ? t(operationResultTitle(record?.operation)) + ' · ' + items.length : t('noValue'))),
         h(Badge, { value: outcome, prefix: 'outcome', t }), h('span', { className: 'pud-muted pud-small' }, dateText(record?.finishedAt ?? record?.time ?? record?.startedAt, locale, t))),
         h('p', { className: 'pud-muted pud-small' }, t(record?.origin === 'official-event' ? 'officialHistory' : 'ownHistory')),
-        items.length ? h(BatchTable, { items, t, onRestore, busy, recoveries, onReport, reportNotice }) : h('dl', { className: 'pud-definition pud-small' },
+        h(TimingDetails, { value: record, t }),
+        items.length ? h(BatchTable, { items, t, onRestore, busy, recoveries, onReport, reportNotice, operationId: record?.batchId ?? record?.id }) : h('dl', { className: 'pud-definition pud-small' },
           h('dt', null, t('stage')), h('dd', null, result.stage ? localText(t, 'stage.' + result.stage, result.stage) : t('noValue')),
           h('dt', null, t('from')), h('dd', null, valueOf(record?.from, t('noValue'))), h('dt', null, t('to')), h('dd', null, valueOf(record?.to, t('noValue')))),
         record?.update?.restore ? h('p', { className: 'pud-inline' }, t('recoveryOutcome'), h(Badge, { value: record.update.restore.application, prefix: 'outcome', t })) : null,
@@ -881,6 +1158,7 @@ window.__ModuleLoader__.load({
       !selfUpdating && array(plan.items).some(item=>item.installMode==='registry-spec') ? h('p',{className:'pud-note pud-warning','data-testid':'pud-registry-handoff-safety'},t('registryHandoffSafety')) : null,
 unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-generation-safety' }, h('p', null, t('unionGenerationSafety'))) : null,
       warningDetails,
+       h(TimingDetails, { value: plan, t }),
       expired ? h('p', { className: 'pud-error', role: 'alert' }, t('expired')) : null,
       h('div', { className: 'pud-dialog-actions' },
         h('button', { ref: cancel, type: 'button', className: 'pud-btn', onClick: onCancel }, t('cancel')),
@@ -900,10 +1178,16 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
       const [openName, setOpenName] = useState(''), [diagnosis, setDiagnosis] = useState(null), [locks, setLocks] = useState(null);
       const [pending, setPending] = useState(''), [error, setError] = useState(null), [plan, setPlan] = useState(null);
       const [operationId, setOperationId] = useState(''), [operation, setOperation] = useState(null), [pollNotice, setPollNotice] = useState(''), [pollEpoch, setPollEpoch] = useState(0);
-      const [reportNotice, setReportNotice] = useState('');
+      const [reportNotice, setReportNotice] = useState(null);
       const [reportText, setReportText] = useState('');
       const [scanProgress, setScanProgress] = useState(null);
       const [selfOperationId, setSelfOperationId] = useState(''), [selfState, setSelfState] = useState(null);
+      const [hasSeenSyncFailure, setHasSeenSyncFailure] = useState(false);
+      const [manualGuide, setManualGuide] = useState(null);
+      const manualRegion = useRef(null);
+      useEffect(() => { if (manualGuide) manualRegion.current?.focus(); }, [manualGuide]);
+      const syncFailure = array(clientSync?.failures).length > 0;
+      useEffect(() => { if (syncFailure) setHasSeenSyncFailure(true); }, [syncFailure]);
       const mounted = useRef(true), generation = useRef(0), requests = useRef(new Set()), openRef = useRef(openName); openRef.current = openName;
       useEffect(() => { mounted.current = true; return () => { mounted.current = false; for (const controller of requests.current) controller.abort(); }; }, []);
       const errorInfo = issue => ({ code: string(issue?.code), diagnostic: string(issue?.safeDiagnostic) });
@@ -911,20 +1195,27 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         const controller = new AbortController(); requests.current.add(controller);
         try { return await request(action, params, method, controller.signal, timeout); } finally { requests.current.delete(controller); }
       }, []);
-      const copyReport = useCallback(async name => {
-        try {
-          const report = await read('report', name ? { name } : {});
-          const lastError = error?.code || error?.diagnostic ? { code: error.code || null, diagnostic: error.diagnostic || null } : null;
-          const document = lastError ? { ...report, client: { lastError } } : report;
-          const text = JSON.stringify(document, null, 2);
-          setReportText(text);
-          await navigator.clipboard.writeText(text);
-          setReportNotice(name ? 'copied:' + name : 'copied');
-        } catch { setReportNotice('failed'); }
+      const reportRequest = useRef(0), reportPreview = useRef(null);
+      useEffect(() => { if (reportNotice?.state === 'failed') reportPreview.current?.focus(); }, [reportNotice]);
+      const copyReport = useCallback(async (name, id) => {
+        const revision = ++reportRequest.current;
+        const isCurrent = () => mounted.current && revision === reportRequest.current;
+        const target = reportTargetKey(name, id);
+        const notice = state => { if (isCurrent()) setReportNotice({ target, state }); };
+        setReportText(''); notice('loading');
+        let report;
+        try { report = await read('report', { ...(name ? { name } : {}), ...(id ? { id } : {}) }); }
+        catch { notice('unavailable'); return; }
+        if (!isCurrent()) return;
+        const lastError = !id && (!name || name === openRef.current) && (error?.code || error?.diagnostic) ? { code: error.code || null, diagnostic: error.diagnostic || null } : null;
+        const text = JSON.stringify(lastError ? { ...report, client: { lastError } } : report, null, 2);
+        setReportText(text);
+        try { await navigator.clipboard.writeText(text); notice('copied'); }
+        catch { notice('failed'); }
       }, [read, error]);
       const load = useCallback(async () => {
         const answer = await read('list'); if (!mounted.current) return;
-        setSnapshot(answer); setSelfState(answer.selfUpdate ?? null);
+        setSnapshot(answer); setManualGuide(null); setSelfState(answer.selfUpdate ?? null);
         if (answer.selfUpdate?.id && ['waiting', 'handed-off'].includes(answer.selfUpdate.phase)) setSelfOperationId(answer.selfUpdate.id);
         const id = operationIdOf(answer.busy);
         if (id) { setOperationId(id); setPollNotice(''); }
@@ -992,11 +1283,11 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         void poll(); return () => { alive = false; clearTimeout(timer); controller.abort(); };
       }, [selfOperationId, load]);
       const refresh = async () => {
-        if (pending) return; setPending('list'); setError(null); setScanResult(null); setChecked(new Set()); setOpenName(''); setPlan(null); setPollEpoch(value => value + 1);
+        if (pending) return; setPending('list'); setError(null); setScanResult(null); setManualGuide(null); setChecked(new Set()); setOpenName(''); setPlan(null); setPollEpoch(value => value + 1);
         try { await load(); } catch (issue) { if (mounted.current) setError(errorInfo(issue)); } finally { if (mounted.current) setPending(''); }
       };
       const scan = async () => {
-        if (pending || busy) return; setPending('scan'); setError(null); setChecked(new Set()); setPlan(null); setScanProgress({ phase: 'versions', done: 0, total: 0, current: null });
+        if (pending || busy) return; setPending('scan'); setError(null); setManualGuide(null); setChecked(new Set()); setPlan(null); setScanProgress({ phase: 'versions', done: 0, total: 0, current: null });
         const progressId = 'scan-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         let poll = null;
         poll = setInterval(async () => {
@@ -1082,17 +1373,34 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
       const detailBundle = diagnosis?.bundle ?? byName.get(openName);
       const operationItems = array(operation?.record?.items);
       const staging = currentPhase === 'waiting' && operationItems.some(item => item.status === 'preparing');
+      const activeGuide = pending !== 'scan' && !busy && manualGuide && baseItems.some(item => item.name === manualGuide.name
+        && item.version === manualGuide.from && item.manualUpdate?.status === 'candidate' && item.manualUpdate.to === manualGuide.to) ? manualGuide : null;
+      useEffect(() => { if (busy) setManualGuide(null); }, [busy]);
+      const checkManualUpdate = async item => {
+        if (busy || pending || item.manualUpdate?.status !== 'candidate') return;
+        setPending('manual-guide'); setManualGuide(null); setError(null);
+        try {
+          const guide = await read('manual-update-guide', { name: item.name, version: item.latestVersion }, 'POST', 180000);
+          if (!mounted.current) return;
+          if (guide.status !== 'verified' || guide.name !== item.name || guide.from !== item.version || guide.to !== item.latestVersion
+            || !['setup', 'install', 'rollback'].every(key => !!string(guide[key]))) throw Object.assign(new Error(), { code: 'manual-update-selection-changed' });
+          setManualGuide(guide);
+        } catch (issue) { if (mounted.current) setError(errorInfo(issue)); }
+        finally { if (mounted.current) setPending(''); }
+      };
       const pluginRows = baseItems.map(item => {
+        const shown = activeGuide?.name === item.name ? { ...item, manualUpdate: activeGuide } : item;
         const reasons = array(item.reasons).length ? h('details', { className: 'pud-small', style: { marginTop: 5 } },
           h('summary', null, t('reasonTitle')),
           h('ul', { className: 'pud-list' }, ...item.reasons.map((reason, i) => h('li', { key: i }, reasonText(reason))))) : null;
-        return h('tr', { key: item.name, 'data-open': item.name === openName, 'data-package': item.name },
-          h('td', null, h('input', { type: 'checkbox', className: 'pud-check', checked: checked.has(item.name) && eligible(item), disabled: !eligible(item) || !!pending || busy,
+        return h('tr', { key: item.name, role: 'row', 'data-open': item.name === openName, 'data-package': item.name },
+          h('td', { role: 'cell' }, h('input', { type: 'checkbox', className: 'pud-check', checked: checked.has(item.name) && eligible(item), disabled: !eligible(item) || !!pending || busy,
             'aria-label': t('select') + ' ' + item.name, onChange: event => toggle(item, event.target.checked) })),
-          h('td', { className: 'pud-package-cell pud-break' }, h('strong', null, item.name),
+          h('td', { role: 'cell', className: 'pud-package-cell pud-break pud-full-cell' }, h('strong', null, item.name),
             item.runtimePackaging==='union-dependency-generation' ? h('p',{className:'pud-muted pud-small'},t('unionGenerationSource')) : item.doctorArchive === true ? h('p', { className: 'pud-muted pud-small' }, t('archiveSourceIdentity')) : null),
-          h('td', null, valueOf(item.version, t('noValue'))), h('td', null, h(VersionValue, { item, t })),
-          h('td', null, h('p', { className: 'pud-small', style: { margin: 0 }, 'data-quick-status': quickStatus(item) }, quickStatusText(item, t)),
+          h('td', { role: 'cell' }, cellLabel('currentVersion', t), valueOf(item.version, t('noValue'))),
+           h('td', { role: 'cell' }, cellLabel('latestVersion', t), h(VersionValue, { item, t })),
+          h('td', { role: 'cell', className: 'pud-full-cell' }, cellLabel('status', t), h('p', { className: 'pud-small', style: { margin: 0 }, 'data-quick-status': quickStatus(shown) }, quickStatusText(shown, t)),
             item.packagePreflight?.hostDependencies?.length ? h('span', { className: 'pud-impact pud-small', style: { marginInlineStart: 6 }, 'data-testid': 'pud-host-dependencies-badge' }, t('hostDependenciesBadge')) : null,
             h('details', { className: 'pud-small', style: { marginTop: 4 } }, h('summary', null, t('rowDetails')),
               h(VersionState, { item, t }),
@@ -1106,15 +1414,21 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
               item.generationPreflight?.status === 'download-required' ? h('p', { className: 'pud-muted pud-small', 'data-testid': 'pud-dependency-closure' },
                 t('dependencyClosurePlanned').replace('{packages}', String(item.generationPreflight.closurePackages ?? '?'))) : null,
               reasons)),
-          h('td', null, h('div', { className: 'pud-inline' }, h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending,
+          h('td', { role: 'cell', className: 'pud-full-cell' }, h('div', { className: 'pud-inline' }, h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending,
             onClick: () => setOpenName(current => current === item.name ? '' : item.name), 'aria-expanded': openName === item.name }, t('diagnosis')),
+            item.manualUpdate?.status === 'candidate' && shown.manualUpdate?.status !== 'verified' ? h('button', {
+              type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending || busy,
+              'aria-label': t('manualCheck') + ' · ' + item.name, 'data-testid': 'pud-manual-update-check',
+              onClick: () => checkManualUpdate(item),
+            }, t('manualCheck')) : null,
+             item.preflightError || item.packagePreflight?.status === 'failed' ? h(ReportButton, { name: item.name, onReport: copyReport, reportNotice, t }) : null,
             recoveryEligible(item) ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending || busy, onClick: () => { void prepareRestore(item.name); }, 'data-testid': 'pud-restore' }, t('restore')) : null,
             migrationEligible(item) ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending || busy || !!checked.size, onClick: () => { void prepareMigration(item.name); }, 'data-testid': 'pud-migrate' }, t('migrateSource')) : null)));
       });
-      const pluginTable = !snapshot ? null : !baseItems.length ? h('p', { className: 'pud-muted' }, t('empty')) : h('div', { className: 'pud-table-wrap' },
-        h('table', { className: 'pud-table', 'data-testid': 'pud-plugin-table' },
-          h('thead', null, h('tr', null, ...['select', 'package', 'currentVersion', 'latestVersion', 'status', 'actions'].map(key => h('th', { key, scope: 'col' }, t(key))))),
-          h('tbody', null, ...pluginRows)));
+      const pluginTable = !snapshot ? null : !baseItems.length ? h('p', { className: 'pud-muted' }, t('empty')) : h('div', { className: 'pud-table-region' },
+        h('table', { role: 'table', className: 'pud-table pud-list-table', 'data-testid': 'pud-plugin-table' },
+          h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, ...['select', 'package', 'currentVersion', 'latestVersion', 'status', 'actions'].map(key => h('th', { key, scope: 'col', role: 'columnheader' }, t(key))))),
+          h('tbody', { role: 'rowgroup' }, ...pluginRows)));
       const footer = h('div', { className: 'pud-toolbar pud-footer' },
         h('div', { className: 'pud-inline' },
           h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy || !normalAvailable.length,
@@ -1129,7 +1443,11 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
       const mainList = h('section', { className: 'pud-card' }, h('h2', null, t('installed')),
         h('p', { className: 'pud-muted pud-small' }, t('scanHint')),
         scanResult?.checkedAt ? h('p', { className: 'pud-muted pud-small' }, t('lastChecked') + ': ', dateText(scanResult.checkedAt, locale, t)) : null,
-        pluginTable, footer,
+        footer, pluginTable,
+        pending === 'manual-guide' ? h('p', { role: 'status', className: 'pud-muted pud-small' }, t('manualChecking')) : null,
+        activeGuide ? h('section', { ref: manualRegion, tabIndex: -1, className: 'pud-note pud-break', 'aria-label': t('manualSteps'), role: 'region' },
+          h('p', { role: 'status' }, h('strong', null, t('quick.manual-update-verified'), ' · ', activeGuide.name, ' ', activeGuide.from, ' → ', activeGuide.to)),
+          h(ManualUpdateSteps, { key: activeGuide.name + ':' + activeGuide.checkedAt, guide: activeGuide, t })) : null,
         available.length > 20 ? h('p', { className: 'pud-muted pud-small' }, t('batchLimit')) : null,
         scanResult && !available.length ? h('p', { className: 'pud-muted pud-small' }, t('noAvailable')) : !scanResult ? h('p', { className: 'pud-muted pud-small' }, t('uncheckedHint')) : null);
       const processRows = array(locks?.processes).map((item, i) => h('tr', { key: i },
@@ -1142,7 +1460,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         h(Finding, { finding: locks.classification, t }), h('h3', null, t('processes')),
         processRows.length ? h('div', { className: 'pud-table-wrap' }, h('table', { className: 'pud-table' },
           h('thead', null, h('tr', null, ...['pid', 'application', 'startTime'].map(key => h('th', { key }, t(key))))), h('tbody', null, ...processRows))) : h('p', { className: 'pud-muted' }, t('noProcesses')),
-        h('details', null, h('summary', null, t('files') + ' (' + array(locks.files).length + ')'), h(SourceDetails, { value: locks, t }))) : null;
+        h('details', null, h('summary', null, t('files') + ' (' + array(locks.files).length + ')'), h(SourceDetails, { value: locks, t, label: null }))) : null;
       const detailView = openName ? h('section', { className: 'pud-card', 'data-testid': 'pud-diagnosis' },
         h('div', { className: 'pud-detail-head' }, h('h2', { className: 'pud-break' }, t('diagnosis') + ' · ' + openName),
           h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending, onClick: () => setOpenName('') }, t('closeDetails'))),
@@ -1153,11 +1471,11 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         h('div', { className: 'pud-toolbar', style: { marginTop: 14 } }, h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy || !detailBundle?.installed,
           onClick: () => { void runLocks(); } }, t('locks')), recoveryEligible(detailBundle) ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy, onClick: () => { void prepareRestore(openName); }, 'data-testid': 'pud-detail-restore' }, t('restore')) : null,
           migrationEligible(detailBundle) ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy || !!checked.size, onClick: () => { void prepareMigration(openName); }, 'data-testid': 'pud-detail-migrate' }, t('migrateSource')) : null,
-          h('button', { type: 'button', className: 'pud-btn', 'data-testid': 'pud-copy-report-detail', onClick: () => { void copyReport(openName); } }, t('copyReport'))),
+          h(ReportButton, { name: openName, onReport: copyReport, reportNotice, t, testId: 'pud-copy-report-detail' })),
         migrationEligible(detailBundle) ? h('p', { className: 'pud-note pud-warning' }, t('migrationHelp')) : null,
         recoveryEligible(detailBundle) ? h('div', { className: 'pud-note pud-warning' }, h('strong', null, t('recoveryTarget') + ': ', detailBundle.restoreVersion), h('p', { className: 'pud-muted pud-small' }, t('recoveryHelp'))) : null,
         h(Finding, { finding: diagnosis?.classification, t }), lockView,
-        h('details', { className: 'pud-small', style: { marginTop: 14 } }, h('summary', null, t('detail')), h(SourceDetails, { value: diagnosis, t }))) : null;
+        h('details', { className: 'pud-small', style: { marginTop: 14 } }, h('summary', null, t('detail')), h(SourceDetails, { value: diagnosis, t, label: null }))) : null;
       const observedSteps = array(operation?.steps).length ? h('details', null, h('summary', null, t('steps')),
         h('ol', { className: 'pud-list' }, ...operation.steps.map((step, i) => h('li', { key: i },
           stepText(step, t), step.name ? h('span', { className: 'pud-break' }, ' · ', step.name) : null)))) : null;
@@ -1182,10 +1500,12 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
           h('div', { style: { marginTop: 8 } }, h('button', { type: 'button', className: 'pud-btn', disabled: !!pending,
             onClick: () => { setPollNotice(''); setPollEpoch(value => value + 1); void refresh(); } }, t('checkProgress')))) : null) : null;
       const results = operation?.record ? h('section', { className: 'pud-card' },
-        h('h2', null, t(isMigration(operation.record.operation) ? 'migrationResults' : isRestore(operation.record.operation) ? 'restoreResults' : terminalPhase(operation.phase) ? 'finished' : 'batchResults')),
-        terminalPhase(operation.phase) ? h('p', { className: 'pud-muted' }, t(operation.phase === 'finished' ? 'finishedDetail' : 'unknownOperation')) : null,
-        operationItems.length ? h(BatchTable, { items: operationItems, t, onRestore: prepareRestore, busy: busy || !!pending, recoveries: currentItems, onReport: copyReport, reportNotice }) : h('p', { className: 'pud-muted' }, t('noResults')),
-        h('details', { className: 'pud-small', style: { marginTop: 12 } }, h('summary', null, t('detail')), h(SourceDetails, { value: operation, t }))) : null;
+        h('h2', null, t(operationResultTitle(operation.record.operation))),
+        terminalPhase(operation.phase) ? h(BatchSummary, { record: operation.record, t }) : null,
+        terminalPhase(operation.phase) && ['failed', 'unknown'].includes(operation.record.outcome) && operationItems.every(item => item.status === 'skipped')
+          ? h(ReportButton, { id: operation.record.id, onReport: copyReport, reportNotice, t, all: true, testId: 'pud-copy-report-batch' }) : null,
+        operationItems.length ? h(BatchTable, { key: operation.record.id, items: operationItems, t, onRestore: prepareRestore, busy: busy || !!pending, recoveries: currentItems, onReport: copyReport, reportNotice, operationId: operation.record.id }) : h('p', { className: 'pud-muted' }, t('noResults')),
+        h('details', { className: 'pud-small', style: { marginTop: 12 } }, h('summary', null, t('operationRawDetail')), h(SourceDetails, { value: operation, t, label: null }))) : null;
       const selfOutcome = selfState?.result?.result?.application === 'applied' && !selfState.verifiedApplied ? 'unknown' : string(selfState?.result?.result?.application) || string(selfState?.result?.outcome) || 'unknown';
       const selfView = selfState ? h('section', { className: 'pud-card', 'data-testid': 'pud-self-update', 'aria-live': 'polite' },
         h('h2', null, t('selfResult')),
@@ -1198,17 +1518,17 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         selfState.result?.restore ? h('div', { className: 'pud-note' }, t('recoveryOutcome'), ' · ', h(Badge, { value: string(selfState.result.restore.application) || 'unknown', prefix: 'outcome', t }), h(Verification, { verification: selfState.restoreVerification, t })) : null,
         selfState.warning ? h('p', { className: 'pud-warning' }, t('selfUnknown')) : null,
         selfState.phase === 'waiting' ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending, onClick: () => { void cancelSelfWait(); } }, t('cancelWait')) : null,
-        h('details', null, h('summary', null, t('detail')), h(SourceDetails, { value: selfState, t }))) : null;
+        h('details', null, h('summary', null, t('detail')), h(SourceDetails, { value: selfState, t, label: null }))) : null;
       const restart = snapshot?.restart, restartPending = restart?.pending, restartLast = restart?.last;
       const restartNotice = !restartPending && !restartLast ? null : h('div', { className: 'pud-note' + (restartLast && restartLast.outcome !== 'applied' ? ' pud-warning' : ''), role: 'status', 'data-testid': 'pud-restart' },
         h('strong', null, restartPending ? t('restartPending') : t(restartLast.outcome === 'applied' ? 'restartApplied' : restartLast.outcome === 'rolled-back' ? 'restartRolledBack' : 'restartUnknown')),
         h('span', { className: 'pud-muted pud-small' }, ' · ', (restartPending ?? restartLast).name, ' ', restartPending ? restartPending.from + ' → ' + restartPending.to : restartLast.outcome === 'rolled-back' ? restartLast.from : restartLast.to));
       const header = h('header', { className: 'pud-header' },
-        h('div', null, h('h1', null, t('title'), h('span', {className:'pud-muted',style:{fontSize:12,marginInlineStart:10,fontWeight:400}}, 'v0.6.15')), h('p', { className: 'pud-subtitle pud-muted' }, t('intro')),
+        h('div', null, h('h1', null, t('title'), h('span', {className:'pud-muted',style:{fontSize:12,marginInlineStart:10,fontWeight:400}}, 'v0.6.19')), h('p', { className: 'pud-subtitle pud-muted' }, t('intro')),
           h('div', { className: 'pud-meta pud-muted' }, h('span', null, t('profile') + ': ', valueOf(snapshot?.profile, t('noValue'))), h('span', null, t('runtime') + ': ', valueOf(snapshot?.runtimeVersion, t('noValue'))))),
         h('div', { className: 'pud-toolbar' },
           h('button', { type: 'button', className: 'pud-btn', disabled: !!pending, onClick: () => { void refresh(); }, 'data-testid': 'pud-refresh' }, t('refresh')),
-          h('button', { type: 'button', className: 'pud-btn', onClick: () => { void copyReport(); }, 'data-testid': 'pud-copy-report-all' }, t('copyReportAll')),
+          h(ReportButton, { onReport: copyReport, reportNotice, t, all: true }),
           h('button', { type: 'button', className: 'pud-btn pud-btn-primary', disabled: !!pending || busy, 'aria-busy': pending === 'scan', onClick: () => { void scan(); }, 'data-testid': 'pud-scan' },
             pending === 'scan' ? h('span', { className: 'pud-spinner', 'aria-hidden': true }) : null, t(pending === 'scan' ? 'scanning' : 'scan'))));
       const failure = error ? h('div', { className: 'pud-note pud-error', role: 'alert' },
@@ -1223,7 +1543,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         h('ul', { className: 'pud-list' }, ...snapshot.limitations.map((item, i) => h('li', { key: i }, string(item))))) : null;
       // Everything below answers "what next?" — technical evidence lives in one
       // collapsed diagnostics section instead of the normal reading path.
-      const syncProblem = array(clientSync?.failures).length > 0;
+      const syncProblem = syncFailure || hasSeenSyncFailure;
       const selfActive = !!selfState && (!!selfState.attempt && !selfState.result || ['waiting', 'handed-off'].includes(string(selfState.phase)));
       const diagnostics = h('details', { className: 'pud-card', 'data-testid': 'pud-diagnostics' },
         h('summary', null, t('diagnostics')),
@@ -1232,6 +1552,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         h('p', { className: 'pud-muted pud-small' }, t('sourcePublicOnly')),
         syncProblem ? null : h(ClientSync, { state: clientSync, retryClient, t }),
         selfActive ? null : selfView,
+        h(ProxyPanel, { t, read, busy: busy || !!pending }),
         history, limits);
       const scanBar = pending === 'scan' && scanProgress ? (() => {
         const total = Math.max(0, Number(scanProgress.total) || 0), done = Math.min(total || Number.MAX_SAFE_INTEGER, Math.max(0, Number(scanProgress.done) || 0));
@@ -1246,10 +1567,11 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
       })() : null;
       return h('div', { className: 'pud-page' }, h('style', null, CSS),
         h('div', { className: 'pud-wrap' }, header, scanBar,
-          reportNotice ? h('p', { className: 'pud-note pud-muted pud-small', role: 'status', 'data-testid': 'pud-report-notice' }, reportNotice === 'failed' ? t('reportFailed') : t('reportCopied') + ' · ' + t('reportHint')) : null,
-          reportText ? h('details', { className: 'pud-card pud-small', 'data-testid': 'pud-report-view', ...(reportNotice === 'failed' ? { open: true } : {}) },
+          reportNotice ? h('p', { className: 'pud-note pud-muted pud-small', role: 'status', 'data-testid': 'pud-report-notice' },
+            reportNotice.state === 'loading' ? t('reportLoading') : reportNotice.state === 'unavailable' ? t('reportUnavailable') : reportNotice.state === 'failed' ? t('reportFailed') : t('reportCopied') + ' · ' + t('reportHint')) : null,
+          reportText ? h('details', { className: 'pud-card pud-small pud-report-view', 'data-testid': 'pud-report-view', ...(reportNotice?.state === 'failed' ? { open: true } : {}) },
             h('summary', null, t('showReport')),
-            h('pre', { className: 'pud-json', tabIndex: 0, 'data-testid': 'pud-report-json' }, reportText)) : null,
+            h('pre', { className: 'pud-json', ref: reportPreview, tabIndex: 0, 'data-testid': 'pud-report-json' }, reportText)) : null,
           restartNotice, failure,
           snapshot?.persistenceWarning ? h('div', { className: 'pud-note pud-warning', role: 'status' }, t('persistence') + ': ', string(snapshot.persistenceWarning)) : null,
            snapshot?.truncationWarning ? h('div', { className: 'pud-note pud-muted', role: 'status' }, t('historyTruncated')) : null,

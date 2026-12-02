@@ -9,7 +9,7 @@ import {verifyUnionGeneration,performUnionGeneration,persistUnionOutcome} from '
 const name='dsh-union-search',root='C:\\owned\\union-staged',reference=version=>({name,version,archiveKey:'1234/package.tgz',runtimeGeneration:{kind:'union-dependency',generation:'g/'+'a'.repeat(32)},rows:[{id:'web-search-free',name}]});
 function fakeService({result={application:'applied'},runtime=true,source=true}={}){
  let bundle={name,version:'0.10.25',enabled:true,installed:true,source:source?'file:'+root+'\\1234\\package.tgz':name+'@0.10.25',update:source?undefined:'registry'},calls=[];
- const s=Object.create(DoctorService.prototype);s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{}};s.verifyRunningGeneration=async()=>runtime;s.resolvePackage=async()=>root+'\\package';s.snapshot=async()=>({bundles:[bundle],rows:[{patchId:'web-search-free',moduleName:name,enabled:true,fiberPhase:'active'}]});s.identities={prepare:async()=>{},get:()=>null};s.manifests=new Map();s.completeResult=async v=>v;s.recoveryFor=()=>({id:'owned',installMode:'union-generation'});s.unionPair=()=>true;s.redact=v=>v;s.manager={removeBundle:async()=>{calls.push('remove');bundle={...bundle,installed:false};return{application:'applied'};},installBundle:async()=>{calls.push('install');bundle={...bundle,installed:true};return result;}};return{s,calls,get bundle(){return bundle;}};
+ const s=Object.create(DoctorService.prototype);s.now=()=>Date.now();s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{},reopen:async()=>({archivePath:'old'})};s.verifyRunningGeneration=async()=>runtime;s.resolvePackage=async()=>root+'\\package';s.snapshot=async()=>({bundles:[bundle],rows:[{patchId:'web-search-free',moduleName:name,enabled:true,fiberPhase:'active'}]});s.identities={prepare:async()=>{},get:()=>null};s.manifests=new Map();s.completeResult=async v=>v;s.recoveryFor=()=>({id:'owned',installMode:'union-generation'});s.unionPair=()=>true;s.redact=v=>v;s.manager={removeBundle:async()=>{calls.push('remove');bundle={...bundle,installed:false};return{application:'applied'};},installBundle:async()=>{calls.push('install');bundle={...bundle,installed:true};return result;}};return{s,calls,get bundle(){return bundle;}};
 }
 test('derived Union verification keeps local source and requires exact running namespace',async()=>{
  const good=fakeService(),item={name,enabled:true};assert.equal((await verifyUnionGeneration(good.s,item,reference('0.10.25'),{application:'applied'})).application,'applied');assert.equal(item.verification.source.kind,'local');assert.equal(item.verification.source.officialVersionCheckEligible,false);
@@ -37,14 +37,14 @@ test('restart-required removal keeps the verified target on disk and records a r
  let bundle={name,version:'0.10.25',enabled:true,installed:true,source:name+'@0.10.25',update:'registry'};
  const restartRoot=await mkdtemp(join(tmpdir(),'dsh-union-handoff-'));
  const s=Object.create(DoctorService.prototype);
- s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{}};
+ s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{},reopen:async()=>({archivePath:'old'})};
  s.verifyRunningGeneration=async()=>true;s.resolvePackage=async()=>root+'\\package';s.restartRoot=restartRoot;
  s.snapshot=async()=>({bundles:[bundle],rows:[]});s.identities={prepare:async()=>{},get:()=>null};
  s.manifests=new Map();s.completeResult=async v=>v;s.recoveryFor=()=>({id:'owned',installMode:'union-generation'});
  s.unionPair=()=>true;s.redact=v=>v;
  s.manager={
   removeBundle:async()=>{calls.push(['remove']);bundle={...bundle,installed:false};return{application:'restart-required',changed:true,stage:'remove',restartReason:'unmanaged-plugin'};},
-  installBundle:async(path,options)=>{calls.push(['install',path,options.expected.version]);bundle={...bundle,installed:true,version:options.expected.version,source:name+'@'+options.expected.version,update:'registry'};return{application:'applied',stage:'install',changed:true};}
+  installBundle:async(path,options)=>{calls.push(['install',path,options.expected.version]);bundle={...bundle,installed:true,version:options.expected.version,source:join(root,'1234','package.tgz'),update:undefined};return{application:'applied',stage:'install',changed:true};}
  };
  const item={name,enabled:true,from:'0.10.24',to:'0.10.25',fingerprint:s.fingerprint(bundle),nextReference:reference('0.10.25'),previousReference:reference('0.10.24'),baseline:{}};
  try {
@@ -61,14 +61,14 @@ test('a target that cannot be written after a refused unplug restores the origin
  let bundle={name,version:'0.10.25',enabled:true,installed:true,source:name+'@0.10.25',update:'registry'};
  const restartRoot=await mkdtemp(join(tmpdir(),'dsh-union-handoff-fail-'));
  const s=Object.create(DoctorService.prototype);
- s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{}};
+ s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{},reopen:async()=>({archivePath:'old'})};
  s.verifyRunningGeneration=async()=>true;s.resolvePackage=async()=>root+'\\package';s.restartRoot=restartRoot;
  s.snapshot=async()=>({bundles:[bundle],rows:[]});s.identities={prepare:async()=>{},get:()=>null};
  s.manifests=new Map();s.completeResult=async v=>v;s.recoveryFor=()=>({id:'owned',installMode:'union-generation'});
  s.unionPair=()=>true;s.redact=v=>v;
  s.manager={
   removeBundle:async()=>{calls.push(['remove']);bundle={...bundle,installed:false};return{application:'restart-required',changed:true,stage:'remove'};},
-  installBundle:async(path,options)=>{calls.push(['install',path,options.expected.version]);if(options.expected.version==='0.10.25')throw Error('owned target rejected');bundle={...bundle,installed:true,version:options.expected.version};return{application:'applied',stage:'install',changed:true};}
+  installBundle:async(path,options)=>{calls.push(['install',path,options.expected.version]);if(options.expected.version==='0.10.25')return {application:'failed',error:{code:'owned-target-rejected'}};bundle={...bundle,installed:true,version:options.expected.version};return{application:'applied',stage:'install',changed:true};}
  };
  const item={name,enabled:true,from:'0.10.24',to:'0.10.25',fingerprint:s.fingerprint(bundle),nextReference:reference('0.10.25'),previousReference:reference('0.10.24'),baseline:{}};
  try {
@@ -82,7 +82,7 @@ test('restart-required removal that changed nothing keeps the untouched package 
  const calls=[];
  let bundle={name,version:'0.10.25',enabled:true,installed:true,source:name+'@0.10.25',update:'registry'};
  const s=Object.create(DoctorService.prototype);
- s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{}};
+ s.unionStager={root,verifyInstalledArchive:async()=>{},verify:async()=>{},verifyBaseline:async()=>{},reopen:async()=>({archivePath:'old'})};
  s.verifyRunningGeneration=async()=>true;s.resolvePackage=async()=>root+'\\package';
  s.snapshot=async()=>({bundles:[bundle],rows:[]});s.identities={prepare:async()=>{},get:()=>null};
  s.manifests=new Map();s.completeResult=async v=>v;s.recoveryFor=()=>({id:'owned',installMode:'union-generation'});
@@ -91,6 +91,29 @@ test('restart-required removal that changed nothing keeps the untouched package 
  const item={name,enabled:true,from:'0.10.24',to:'0.10.25',fingerprint:s.fingerprint(bundle),nextReference:reference('0.10.25'),previousReference:reference('0.10.24'),baseline:{}};
  await performUnionGeneration(s,{id:'owned',record:{operation:'batch-update'},controller:new AbortController()},item,{archivePath:'next'},{archivePath:'old'});
  assert.deepEqual(calls,['remove']);assert.equal(item.unionUntouched,true);assert.equal(item.restore,undefined);
+});
+test('a Host HMR service provided after load is not frozen out of the route policy',()=>{
+ let available=false;
+ const s=new DoctorService({manager:{},profile:{name:'desktop',dir:root},runtimeVersion:'0.2.2-rc.5',
+  resolvePackage:async()=>root,probeLocks:async()=>({}),statePath:join(root,'owned','history.json'),
+  taskGate:{},stager:{},unionStager:{},verifyRunningGeneration:async()=>true,hmrAvailable:()=>available});
+ assert.equal(s.hmrAvailable,false);
+ available=true;
+ assert.equal(s.hmrAvailable,true,'a cold-start probe must not disable isolation for the whole process');
+ const fixed=new DoctorService({manager:{},profile:{name:'desktop',dir:root},runtimeVersion:'0.2.2-rc.5',
+  resolvePackage:async()=>root,probeLocks:async()=>({}),statePath:join(root,'owned2','history.json'),
+  taskGate:{},stager:{},unionStager:{},verifyRunningGeneration:async()=>true});
+ assert.equal(fixed.hmrAvailable,true,'the default stays a plain true');
+});
+test('a settled restart handoff no longer reports the historical restart requirement',async()=>{
+ const {classify}=await import('../lib/diagnosis.js');
+ const record={result:{application:'restart-required',restartReason:'unmanaged-plugin'}};
+ const bundle={name,state:'active'};
+ assert.equal(classify({bundle,record}).code,'restart-required');
+ for(const outcome of ['applied','rolled-back'])
+  assert.notEqual(classify({bundle,record,restart:{last:{name,outcome}}}).code,'restart-required',outcome);
+ assert.equal(classify({bundle,record,restart:{last:{name:'other-package',outcome:'applied'}}}).code,'restart-required','another package handoff changes nothing');
+ assert.equal(classify({bundle,record,restart:{last:{name,outcome:'unknown'}}}).code,'restart-required','an unknown handoff still needs attention');
 });
 test('isolated route is selected by installed structure, not by a reviewed version pair',()=>{
  const s=Object.create(DoctorService.prototype);s.identities={get:()=>null};s.stager={};s.hmrAvailable=true;s.unionStager={};s.verifyRunningGeneration=()=>true;s.manifests=new Map();

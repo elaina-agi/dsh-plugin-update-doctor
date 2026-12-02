@@ -17,7 +17,7 @@ export function tar(entries) {
     }
     parts.push(Buffer.alloc(1024)); return gzipSync(Buffer.concat(parts));
 }
-export async function serviceFixture(t, { names = ['sample-plugin'], failTarget = false, failRestore = false, gate, patchSuffix = '', overrides = [] } = {}) {
+export async function serviceFixture(t, { names = ['sample-plugin'], failTarget = false, failRestore = false, gate, patchSuffix = '', overrides = [], proxy = null, proxyTransport = undefined, proxyBaseFetch = undefined } = {}) {
     const root = await mkdtemp(join(tmpdir(), 'dsh-v3-test-')); t.after(() => rm(root, { recursive: true, force: true }));
     const bundles = names.map(name => ({ name, version: '1.0.0', source: name + '@1.0.0', installed: true, enabled: true, removable: true, availability: 'profile', update: 'registry', ...(overrides.length ? { overrides: [...overrides] } : {}), rows: [{ rowId: name + '-feature', moduleName: name, entryId: 'include:' + name + '-feature' }] }));
     const calls = []; const state = { failTarget, failRestore, registry: 'https://registry.npmjs.org', afterRemove: null, afterInstall: null };
@@ -69,7 +69,8 @@ export async function serviceFixture(t, { names = ['sample-plugin'], failTarget 
         },
     };
     const taskGate = gate ?? new TaskGate({ list: () => [] });
-    const service = new DoctorService({ manager, profile: { dir: root, home: root, name: 'test' }, runtimeVersion: '0.2.2-rc.3', resolvePackage: async name => join(root, name), probeLocks: async () => ({ status: 'checked', files: [] }), statePath: join(root, 'cache', 'dsh-plugin-update-doctor', 'test', 'history.json'), taskGate, stager });
+    const service = new DoctorService({ manager, profile: { dir: root, home: root, name: 'test' }, runtimeVersion: '0.2.2-rc.3', resolvePackage: async name => join(root, name), probeLocks: async () => ({ status: 'checked', files: [] }), statePath: join(root, 'cache', 'dsh-plugin-update-doctor', 'test', 'history.json'), taskGate, stager,
+        ...(proxy ? { proxy, ...(proxyTransport ? { proxyTransport } : {}), ...(proxyBaseFetch ? { proxyBaseFetch } : {}) } : {}) });
     await service.initialize(); t.after(() => service.dispose());
     return { root, service, manager, stager, bundles, calls, state };
 }

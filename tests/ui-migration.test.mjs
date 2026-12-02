@@ -26,7 +26,8 @@ function dialogHarness(plan){
   // safeQueryOrigin is evaluated from the actual helper because source text must
   // never become a link or trusted URL through confirmation.
   context.safeQueryOrigin=vm.runInNewContext(`${runtimePrelude}${section('    const hasVersionStates =','    const recoveryEligible =')} safeQueryOrigin;`,{URL});
-  const Confirm=vm.runInNewContext(`${section('    function ConfirmDialog(','    class PanelBoundary')} ConfirmDialog;`,context);
+  const timingComponent=section('    function TimingDetails(','    function Record(');
+  const Confirm=vm.runInNewContext(`${timingComponent}${section('    function ConfirmDialog(','    class PanelBoundary')} ConfirmDialog;`,context);
   const render=()=>{index=0;return Confirm({plan,t,locale:'zh',onCancel(){},onConfirm:value=>confirmations.push(value)});};
   const find=id=>descendants(render()).find(node=>node.props['data-testid']===id);
   const primary=()=>descendants(render()).find(node=>node.type==='button'&&node.props.className==='pud-btn pud-btn-primary');

@@ -106,6 +106,18 @@ test('source change during final pre-task checks prevents cancellation and all m
     const started=await f.service.commit(plan.ticket,{taskPolicy:'cancel-active',confirmCancel:true});
     await f.service.jobs.get(started.operationId).work;
     assert.equal(entered,0); assert.deepEqual(f.calls,[]);
+    const record = f.service.operation(started.operationId).record;
+    assert.equal(record.outcome, 'failed');
+    assert.equal(record.failurePhase, 'preflight');
+    assert.equal(record.errorCode, 'registry-origin-changed');
+    assert.match(record.error, /query source changed/);
+    assert(Number.isFinite(Date.parse(record.finishedAt)));
+    assert.equal(record.items[0].status, 'skipped');
+    const report = await f.service.report('sample-plugin', started.operationId);
+    assert.equal(report.operations[0].failurePhase, 'preflight');
+    assert.equal(report.operations[0].finishedAt, record.finishedAt);
+    assert.equal(report.operations[0].errorCode, record.errorCode);
+    assert.equal(report.operations[0].error, record.error);
 });
 
 test('source change after idle waiting blocks removal and installation', async t => {

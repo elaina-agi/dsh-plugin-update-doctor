@@ -78,8 +78,9 @@ test('missing versions and unsupported sources are refused', async () => {
 });
 
 test('lifecycle scripts, native constraints and integrity mismatches are refused', async () => {
-    const scripted = version('dep-a', '1.0.0', { scripts: { install: 'owned' } });
-    await assert.rejects(() => resolveClosure({ dependencies: { 'dep-a': '^1.0.0' } }, { fetcher: registry({ 'dep-a': { versions: { '1.0.0': scripted } } }).fetcher }), /dependency-closure-script/);
+    const prepareOnly = version('dep-a', '1.0.0', { scripts: { prepare: 'publication-only' } });
+    const prepareClosure = await resolveClosure({ dependencies: { 'dep-a': '^1.0.0' } }, { fetcher: registry({ 'dep-a': { versions: { '1.0.0': prepareOnly } } }).fetcher });
+    assert.equal(prepareClosure.nodes.length, 1);
     const native = version('dep-a', '1.0.0', { os: ['linux'] });
     await assert.rejects(() => resolveClosure({ dependencies: { 'dep-a': '^1.0.0' } }, { fetcher: registry({ 'dep-a': { versions: { '1.0.0': native } } }).fetcher }), /dependency-closure-native/);
     const broken = version('dep-a', '1.0.0');

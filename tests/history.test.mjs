@@ -52,14 +52,23 @@ test('count and UTF-8 byte retention stay bounded across repeated large logs', a
 test('oversized nested data compacts without changing the recorded outcome', async t => {
     const { store, file } = await ownedStore(t, { maxBytes: 800 });
     const returned = await store.put({ id: 'failed-with-nested-log', operation: 'update', phase: 'finished', outcome: 'failed',
+        timings: { scanMs: 10, planningMs: 20, prepareMs: 30, totalMs: 60 },
         from: '1.0.0', to: '1.1.0', result: { application: 'failed', stage: 'enable', error: { code: 'original-error', diagnostic: 'x'.repeat(5000) } },
         irrelevant: Object.fromEntries(Array.from({ length: 180 }, (_, i) => ['key' + i, { deep: 'x'.repeat(5000) }])) });
     assert.equal(returned.outcome, 'failed'); assert.equal(returned.result.application, 'failed');
+    assert.deepEqual(returned.timings, { scanMs: 10, planningMs: 20, prepareMs: 30, totalMs: 60 });
     assert.equal(returned.result.error.code, 'original-error');
     assert.equal(returned.truncation.compacted, true);
     assert.equal(returned.result.error.diagnostic, '<diagnostic-truncated>');
     assert.equal(store.warning, null); await assertStoredBudget(store, file);
 });
+test('history retains only allowlisted nonnegative integer stage timings', async t => {
+    const { store } = await ownedStore(t);
+    const stored = await store.put({ id: 'timed', operation: 'batch-update', phase: 'finished', outcome: 'applied',
+        timings: { scanMs: 120, planningMs: 340, waitMs: 0, totalMs: 460, secret: 'not retained', commitMs: -1, executionMs: 1.5 } });
+    assert.deepEqual(stored.timings, { scanMs: 120, planningMs: 340, waitMs: 0, totalMs: 460 });
+});
+
 test('I/O failure stays separate from truncation and leaves the bounded actual record', async t => {
     const { dir } = await ownedStore(t);
     const obstruction = join(dir, 'obstruction'); await writeFile(obstruction, 'fixture');

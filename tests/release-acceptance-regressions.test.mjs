@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {serviceFixture} from './helpers/service-fixture.mjs';
 import {DoctorService} from '../lib/service.js';
 import {TaskGate} from '../lib/task-gate.js';
@@ -33,6 +35,7 @@ test('generation verification respects disabled selection and disabled rows whil
   const bundle={name:'owned-package',version:'1.1.0',enabled},service=Object.create(DoctorService.prototype);service.manager={setBundleEnabled:async()=>({application:'applied'}),listBundles:async()=>[bundle],listPlugins:async()=>rows};const operation=()=>service.verifyGeneration({name:'owned-package',to:'1.1.0',enabled},{rows:[{id:'owned-row',name:'owned-package/feature'}],runtimeGeneration:{moduleAliases:[['owned-package/feature','owned-package/_g/a']]}},{application:'applied'});if(ok)assert.equal((await operation()).generationVerified,true);else await assert.rejects(operation,e=>e.code==='generation-row-not-active');
  }
 });
-test('Union HMR recovery capability stays disabled for installed and missing recorded targets',async t=>{
- for(const installed of [true,false]){const f=await serviceFixture(t,{names:['dsh-union-search']}),old=await f.stager.stage('dsh-union-search','1.0.0'),next=await f.stager.stage('dsh-union-search','1.1.0');f.bundles[0].installed=installed;await f.service.identities.prepare({id:'owned-recovery',failedBatchId:'owned-batch',name:'dsh-union-search',from:'1.0.0',to:'1.1.0',enabled:true,previous:f.stager.reference(old),next:f.stager.reference(next),status:'failed',expectedFingerprint:f.service.fingerprint(f.bundles[0]),installMode:'registry-spec'});const row=(await f.service.list()).bundles.find(v=>v.name==='dsh-union-search');assert.equal(row.canRestore,false);assert.equal(row.restoreVersion,null);assert.equal(row.recoveryId,null);await assert.rejects(()=>f.service.prepareRestore('dsh-union-search'),e=>e.code==='dependency-runtime-reload-unverified');}
+test('hot-reload-protected class cannot use the ordinary recovery lane',async t=>{
+ for(const installed of [true,false]){const name='owned-html-tools';const f=await serviceFixture(t,{names:[name]});const manifest={name,version:'1.0.0',dependencies:{cheerio:'^1.2.0',turndown:'^7.2.4','@joplin/turndown-plugin-gfm':'^1.0.68'}};await writeFile(join(f.root,name,'package.json'),JSON.stringify(manifest));f.service.manifests.set(name,manifest);
+  const old=await f.stager.stage(name,'1.0.0'),next=await f.stager.stage(name,'1.1.0');f.bundles[0].installed=installed;await f.service.identities.prepare({id:'owned-recovery',failedBatchId:'owned-batch',name,from:'1.0.0',to:'1.1.0',enabled:true,previous:f.stager.reference(old),next:f.stager.reference(next),status:'failed',expectedFingerprint:f.service.fingerprint(f.bundles[0]),installMode:'registry-spec'});const row=(await f.service.list()).bundles.find(v=>v.name===name);assert.equal(row.canRestore,false);assert.equal(row.restoreVersion,null);assert.equal(row.recoveryId,null);await assert.rejects(()=>f.service.prepareRestore(name),e=>e.code==='dependency-runtime-reload-unverified');}
 });

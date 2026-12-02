@@ -6,7 +6,7 @@ import { SelfUpdateCoordinator } from './lib/self-update.js';
 import { SelfUpdatePreflight } from './lib/self-update-policy.js';
 import { GithubSelfUpdatePreflight } from './lib/self-update-github.js';
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { getDshRuntimeVersion, resolveBundleDir, evaluatePluginCompatibility, resolvePluginResource } from '@deepseek-ai/dsh-app-boot';
+import { getDshRuntimeVersion, resolveBundleDir, resolveProfileDir, evaluatePluginCompatibility, resolvePluginResource } from '@deepseek-ai/dsh-app-boot';
 import { DoctorService } from './lib/service.js';
 import { probeLocks } from './lib/locks.js';
 import { createHandler, ROUTE } from './lib/http.js';
@@ -14,6 +14,9 @@ import { TaskGate } from './lib/task-gate.js';
 import { RegistryStager } from './lib/staging.js';
 import { UnionGenerationStager } from './lib/union-staging.js';
 import { createRunningGenerationVerifier } from './lib/running-generation.js';
+import { desktopManualUpdateContext } from './lib/manual-update.js';
+import { ProxySettings, createProxyFetch } from './lib/proxy.js';
+import { ParseCache } from './lib/parse-cache.js';
 
 export const name = 'plugin-update-doctor';
 export const inject = ['pluginManager', 'profileContext', 'agents'];
@@ -21,13 +24,22 @@ export const inject = ['pluginManager', 'profileContext', 'agents'];
 export async function apply(ctx) {
     const profile = ctx.profileContext;
     const taskGate = new TaskGate(ctx.agents);
+    // An optional loopback proxy only changes this updater's own transport. The
+    // Host manager and pnpm keep their own network configuration.
+    const proxy = new ProxySettings(join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name, 'proxy.json'));
+    await proxy.load();
+    const doctorFetch = createProxyFetch({ settings: proxy });
+    // One process-wide parse cache: every staging route re-reads the same archives, and
+    // identical bytes are parsed once. Hash checks are unaffected and still per-read.
+    const parseCache = new ParseCache();
     const stager = new RegistryStager(join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name, 'staged'), {
+        fetcher: doctorFetch, parseCache,
         compatibility: manifest => evaluatePluginCompatibility(manifest, {}),
     });
     // Use the public manager Service. Its updateBundle implementation owns package operations
     // on the manager's providing context; teardown independence is verified by an isolated Host proof.
     const manager = ctx.get('pluginManager');
-    const unionStager = new UnionGenerationStager(join(profile.home,'cache','dsh-plugin-update-doctor',profile.name,'union-staged'),{registryStager:stager});
+    const unionStager = new UnionGenerationStager(join(profile.home,'cache','dsh-plugin-update-doctor',profile.name,'union-staged'),{registryStager:stager,fetcher:doctorFetch,parseCache});
     // The exact running Loader namespace is the only proof that the fresh generation
     // actually executed; ordinary installs keep the shared Host Schemastery identity.
     const verifyRunningGeneration = createRunningGenerationVerifier({
@@ -37,7 +49,9 @@ export async function apply(ctx) {
     const service = new DoctorService({
         manager, profile, runtimeVersion: getDshRuntimeVersion(),
         resolvePackage: async packageName => resolveBundleDir('dsh', packageName, profile.installAnchor, profile.dir),
-        probeLocks, statePath: join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name, 'history.json'), taskGate, stager, unionStager, verifyRunningGeneration, hmrAvailable:!!ctx.get('hmr'),
+        probeLocks, statePath: join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name, 'history.json'), taskGate, stager, unionStager, verifyRunningGeneration, hmrAvailable:() => !!ctx.get('hmr'),
+        manualContext: await desktopManualUpdateContext(profile, resolveProfileDir),
+        proxy,
     });
     await service.initialize();
     // Finish or undo a restart handoff recorded by an earlier process. This runs once,
@@ -48,8 +62,8 @@ export async function apply(ctx) {
     resumeTimer.unref?.();
     ctx.effect(() => () => clearTimeout(resumeTimer), 'plugin-update-doctor: restart handoff');
     const selfUpdate = new SelfUpdateCoordinator({ manager, profile, taskGate,
-        preflight: new SelfUpdatePreflight({ compatibility: manifest => evaluatePluginCompatibility(manifest, {}) }),
-        githubPreflight: new GithubSelfUpdatePreflight({ compatibility: manifest => evaluatePluginCompatibility(manifest, {}) }),
+        preflight: new SelfUpdatePreflight({ fetcher: doctorFetch, compatibility: manifest => evaluatePluginCompatibility(manifest, {}) }),
+        githubPreflight: new GithubSelfUpdatePreflight({ fetcher: doctorFetch, compatibility: manifest => evaluatePluginCompatibility(manifest, {}) }),
         resolvePackage: async packageName => realpath(resolveBundleDir('dsh', packageName, profile.installAnchor, profile.dir)),
         resolveYamlVersion: async () => {
             const directory = await realpath(resolveBundleDir('dsh', 'dsh-plugin-update-doctor', profile.installAnchor, profile.dir));

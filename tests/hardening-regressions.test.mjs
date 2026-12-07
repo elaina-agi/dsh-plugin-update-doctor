@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { archiveEntries } from '../lib/generation.js';
 import { readPackedContents } from '../lib/staging.js';
@@ -23,6 +24,7 @@ import { RESTART_MAX_ATTEMPTS, resumePendingRestart, writePendingRestart, writeR
 import { probeLocks } from '../lib/locks.js';
 import { archiveKey } from '../lib/source.js';
 import { SelfUpdateStore } from '../lib/self-update-store.js';
+import { serviceFixture } from './helpers/service-fixture.mjs';
 
 function buildRawTar(entries) {
     const parts = [];
@@ -250,6 +252,40 @@ test('testProxyConnectivity respects abort signal and retryingFetch never retrie
     }, { attempts: 3, delayMs: 1 });
     await assert.rejects(() => wrapped('https://registry.npmjs.org/pkg'), /fetch failed/);
     assert.equal(fetchCount, 1);
+});
+
+test('DoctorService distinguishes own manager calls from externalBusy and resolves localized bundle titles', async t => {
+    const f = await serviceFixture(t);
+    f.bundles[0].meta = { title: { en: 'Sample Plugin', zh: '示例插件' } };
+    const listed = await f.service.list();
+    assert.equal(listed.bundles[0].title, '示例插件');
+
+    const item = {};
+    await f.service.hostStep(item, async () => {
+        await f.service.observe({ id: 'own-op-1', phase: 'started', reason: 'install', target: 'sample-plugin', time: new Date().toISOString() });
+        assert.equal(f.service.external.size, 0, 'own operation must not flag externalBusy');
+    });
+    await f.service.observe({ id: 'own-op-1', phase: 'settled', reason: 'install', target: 'sample-plugin', application: 'applied', time: new Date().toISOString() });
+    assert.equal(f.service.external.size, 0);
+
+    await f.service.observe({ id: 'ext-op-1', phase: 'started', reason: 'install', target: 'other-plugin', time: new Date().toISOString() });
+    assert.equal(f.service.external.size, 1, 'true external operation still sets externalBusy');
+    await f.service.observe({ id: 'ext-op-1', phase: 'settled', reason: 'install', target: 'other-plugin', application: 'applied', time: new Date().toISOString() });
+    assert.equal(f.service.external.size, 0);
+});
+
+test('official detail section candidate supports real DSH subject.pkg without source field', async () => {
+    const code = await readFile(new URL('../client.js', import.meta.url), 'utf8');
+    const from = code.indexOf('    const hasVersionStates =');
+    const to = code.indexOf('    const request =', from);
+    const prelude = "const array=v=>Array.isArray(v)?v:[];const string=v=>typeof v==='string'?v:'';const NS='pluginUpdateDoctor';const localText=(t,k,f)=>f;";
+    const { detailSubjectCandidate } = vm.runInNewContext(`${prelude}${code.slice(from, to)} ({ detailSubjectCandidate });`, { URL });
+    // Real DSH plugins.detail.section omits `source` from subject.pkg.
+    assert.equal(detailSubjectCandidate({ kind: 'bundle', pkg: { name: 'dsh-union-search', version: '0.24.0', installed: true, availability: 'profile', official: false } }), true);
+    assert.equal(detailSubjectCandidate({ kind: 'bundle', pkg: { name: 'dsh-plugin-update-doctor', version: '0.6.19', installed: true, availability: 'profile', official: false } }), false);
+    assert.equal(detailSubjectCandidate({ kind: 'bundle', pkg: { name: '@deepseek-ai/dsh-official', version: '0.2.3', installed: true, availability: 'profile', official: true } }), false);
+    assert.equal(detailSubjectCandidate({ kind: 'bundle', pkg: { name: 'owned-plugin', version: '1.0.0', installed: true, source: 'owned-plugin@1.0.0' } }), false);
+    assert.equal(detailSubjectCandidate({ kind: 'bundle', pkg: { name: 'owned-plugin', version: '1.0.0', installed: true, source: 'file:C:/owned/package.tgz' } }), true);
 });
 
 test('redactor scrubs npm tokens, JWT, AWS keys, PEM keys and keeps prerelease package names intact', () => {

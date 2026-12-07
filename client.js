@@ -790,7 +790,15 @@ window.__ModuleLoader__.load({
     const informationWarnings = item => array(item?.infoWarnings).filter(value => typeof value === 'string').slice(0, 12);
     const highImpactWarning = item => item?.highImpact === true || array(item?.reasons).includes('high-impact');
     const installedSourceLabel = item => item?.runtimePackaging==='union-dependency-generation' ? 'unionGenerationSource' : item?.doctorArchive === true ? 'archiveSourceIdentity' : 'source.' + string(item?.sourceKind);
-    const detailSubjectCandidate = subject => subject?.kind === 'bundle' && subject.pkg?.installed === true && (subject.pkg.name === 'dsh-plugin-wsl-env' || subject.pkg.name !== 'dsh-plugin-update-doctor' && string(subject.pkg.source).startsWith('file:'));
+    // DSH's plugins.detail.section subject.pkg omits `source`; when `source` is absent,
+    // allow installed third-party profile bundles and let verifiedDetailRecord() verify doctorArchive.
+    const detailSubjectCandidate = subject => {
+      if (subject?.kind !== 'bundle' || subject.pkg?.installed !== true) return false;
+      if (subject.pkg.name === 'dsh-plugin-wsl-env') return true;
+      if (subject.pkg.name === 'dsh-plugin-update-doctor') return false;
+      if (typeof subject.pkg.source === 'string') return subject.pkg.source.startsWith('file:');
+      return subject.pkg.official !== true && subject.pkg.availability !== 'installation';
+    };
     const verifiedDetailRecord = (subject, snapshot) => {
       if (!detailSubjectCandidate(subject)) return null;
       const record = array(snapshot?.bundles).find(item => item?.name === subject.pkg.name && item?.installed === true && item.version === subject.pkg.version);
@@ -1527,7 +1535,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         h('strong', null, restartPending ? t('restartPending') : t(restartLast.outcome === 'applied' ? 'restartApplied' : restartLast.outcome === 'rolled-back' ? 'restartRolledBack' : 'restartUnknown')),
         h('span', { className: 'pud-muted pud-small' }, ' · ', (restartPending ?? restartLast).name, ' ', restartPending ? restartPending.from + ' → ' + restartPending.to : restartLast.outcome === 'rolled-back' ? restartLast.from : restartLast.to));
       const header = h('header', { className: 'pud-header' },
-        h('div', null, h('h1', null, t('title'), h('span', {className:'pud-muted',style:{fontSize:12,marginInlineStart:10,fontWeight:400}}, 'v0.6.19')), h('p', { className: 'pud-subtitle pud-muted' }, t('intro')),
+        h('div', null, h('h1', null, t('title'), snapshot?.doctorVersion ? h('span', { className: 'pud-muted', style: { fontSize: 12, marginInlineStart: 10, fontWeight: 400 } }, 'v' + snapshot.doctorVersion) : null), h('p', { className: 'pud-subtitle pud-muted' }, t('intro')),
           h('div', { className: 'pud-meta pud-muted' }, h('span', null, t('profile') + ': ', valueOf(snapshot?.profile, t('noValue'))), h('span', null, t('runtime') + ': ', valueOf(snapshot?.runtimeVersion, t('noValue'))))),
         h('div', { className: 'pud-toolbar' },
           h('button', { type: 'button', className: 'pud-btn', disabled: !!pending, onClick: () => { void refresh(); }, 'data-testid': 'pud-refresh' }, t('refresh')),

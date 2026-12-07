@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-const releaseHeading = "'v" + JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version + "'";
 import vm from 'node:vm';
 
 // Static Client source and pure predicate checks only. These do not emulate
@@ -92,7 +91,7 @@ test('source refusal labels, bounded progress and the current release heading re
     assert(code.includes('const installProgress = operation?.installProgress'));
     assert(code.includes('const logChunks = boundedLogs('));
     assert(code.includes('raw.length > 24000'));
-    assert(code.includes(releaseHeading));
+    assert(code.includes("'v' + snapshot.doctorVersion"));
     assert(code.includes('new formal steps wait'));
     assert(code.includes('不冻结智能体创建、提示／工具组装、维护操作'));
     assert(code.includes('--dsw-alias-label-primary-foreground'));

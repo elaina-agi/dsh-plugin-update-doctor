@@ -6,7 +6,7 @@ import { SelfUpdateCoordinator } from './lib/self-update.js';
 import { SelfUpdatePreflight } from './lib/self-update-policy.js';
 import { GithubSelfUpdatePreflight } from './lib/self-update-github.js';
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { getDshRuntimeVersion, resolveBundleDir, resolveProfileDir, evaluatePluginCompatibility, resolvePluginResource } from '@deepseek-ai/dsh-app-boot';
+import { readProfileManifest, getDshRuntimeVersion, resolveBundleDir, resolveProfileDir, evaluatePluginCompatibility, resolvePluginResource } from '@deepseek-ai/dsh-app-boot';
 import { DoctorService } from './lib/service.js';
 import { probeLocks } from './lib/locks.js';
 import { createHandler, ROUTE } from './lib/http.js';
@@ -17,6 +17,25 @@ import { createRunningGenerationVerifier } from './lib/running-generation.js';
 import { desktopManualUpdateContext } from './lib/manual-update.js';
 import { ProxySettings, createProxyFetch } from './lib/proxy.js';
 import { ParseCache } from './lib/parse-cache.js';
+import { UnionArchiveRetention } from './lib/union-archive-retention.js';
+import { desktopUnionRestartRuntime, UnionRestartQueue } from './lib/union-restart-queue.js';
+import { UnionRestartCoordinator } from './lib/union-restart.js';
+import { observeDesktopStartup, UnionOnlineCompaction } from './lib/union-online-compaction.js';
+
+async function profileArchiveGuard(profile) {
+    try {
+        const require = createRequire(profile.installAnchor);
+        const { withFileLock } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-atomic-write')).href);
+        return {
+            withProfileLock: work => withFileLock(join(profile.dir, 'package.json'), work, { waitMs: 1000 }),
+            dependencySpecs: () => {
+                const manifest = readProfileManifest('dsh', profile.dir);
+                return ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+                    .flatMap(key => Object.values(manifest[key] ?? {}));
+            },
+        };
+    } catch { return null; }
+}
 
 export const name = 'plugin-update-doctor';
 export const inject = ['pluginManager', 'profileContext', 'agents'];
@@ -39,7 +58,16 @@ export async function apply(ctx) {
     // Use the public manager Service. Its updateBundle implementation owns package operations
     // on the manager's providing context; teardown independence is verified by an isolated Host proof.
     const manager = ctx.get('pluginManager');
-    const unionStager = new UnionGenerationStager(join(profile.home,'cache','dsh-plugin-update-doctor',profile.name,'union-staged'),{registryStager:stager,fetcher:doctorFetch,parseCache});
+    const runtime = desktopUnionRestartRuntime(profile);
+    const archiveGuard = runtime ? await profileArchiveGuard(profile) : null;
+    const cacheRoot = join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name);
+    const unionCompaction = archiveGuard && new UnionOnlineCompaction(join(cacheRoot, 'union-host-observation.json'), {
+        runtime, withProfileLock: archiveGuard.withProfileLock,
+    });
+    const unionStager = new UnionGenerationStager(join(cacheRoot, 'union-staged'), {
+        registryStager: stager, fetcher: doctorFetch, parseCache,
+        resolveOnlineCompaction: reference => unionCompaction?.canCompact(reference),
+    });
     // The exact running Loader namespace is the only proof that the fresh generation
     // actually executed; ordinary installs keep the shared Host Schemastery identity.
     const verifyRunningGeneration = createRunningGenerationVerifier({
@@ -53,11 +81,17 @@ export async function apply(ctx) {
         manualContext: await desktopManualUpdateContext(profile, resolveProfileDir),
         proxy,
     });
+    if (profile.name === 'desktop') {
+        service.unionCompaction = unionCompaction;
+        service.unionRetention = new UnionArchiveRetention(service, archiveGuard);
+        service.unionRestart = new UnionRestartCoordinator(service, new UnionRestartQueue(join(cacheRoot, 'union-restart'), { runtime }));
+    }
     await service.initialize();
-    // Finish or undo a restart handoff recorded by an earlier process. This runs once,
-    // after the Host settles, and never blocks the plugin's own activation.
+    // Finish the previous handoff (or claim a compact update) after Host rows settle.
     const resumeTimer = setTimeout(() => {
-        service.resumePendingRestart().catch(() => { service.restartEvidence = { outcome: 'unknown', reason: 'resume-failed' }; });
+        service.resumePendingRestart().catch(() => {
+            if (!service.unionRestart) service.restartEvidence = { outcome: 'unknown', reason: 'resume-failed' };
+        });
     }, 4000);
     resumeTimer.unref?.();
     ctx.effect(() => () => clearTimeout(resumeTimer), 'plugin-update-doctor: restart handoff');
@@ -73,6 +107,7 @@ export async function apply(ctx) {
         fingerprint: bundle => service.fingerprint(bundle), redact: service.redact,
         storeRoot: join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name, 'self-updates'),
         unavailable: () => service.closed || !!service.busy || service.external.size > 0,
+        guard: () => service.unionRestart?.assertNoPending(),
     });
     service.selfUpdate = selfUpdate;
     ctx.on('agent/status', payload => taskGate.observeStatus(payload));
@@ -81,6 +116,9 @@ export async function apply(ctx) {
     ctx.on('plugin-manager/update-state', value => service.onUpdateState(value));
     ctx.on('plugin-manager/install-state', value => service.onInstallProgress(value));
     ctx.on('plugin-manager/install-log', value => service.onInstallLog(value));
+    if (unionCompaction) ctx.effect(() => observeDesktopStartup(ctx.get('appReady'), startup => {
+        service.compactionReady = service.initializeUnionCompaction(startup);
+    }), 'plugin-update-doctor: observe the Desktop startup for Union retention');
     ctx.effect(() => async () => { taskGate.dispose(); await selfUpdate.dispose(); await service.dispose(); }, 'plugin-update-doctor: history, self handoff and operations');
     ctx.inject(['connection'], scope => {
         scope.effect(() => scope.connection.fetch.register({

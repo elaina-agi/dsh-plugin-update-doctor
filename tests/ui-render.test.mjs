@@ -347,6 +347,68 @@ test('manual update check is separate from online selection and shows two indepe
     }
 });
 
+test('restart-only update is reviewed and queued without a shell command and can be cancelled', async () => {
+    const item = bundle('owned-isolated', '1.0.0', {
+        sourceKind: 'local', doctorArchive: true, latestVersion: '1.1.0', versionStatus: 'available', updateStatus: 'blocked',
+        restartUpdate: { from: '1.0.0', to: '1.1.0' },
+    });
+    const requests = [];
+    let unionRestart = null;
+    const facts = { name: item.name, from: item.version, to: item.latestVersion, expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+    const { render, tree } = await renderPanel({ snapshot: { bundles: [item] }, scanResult: { items: [item] },
+        fetch: async (_, options) => {
+            if (options.method === 'GET') return Response.json({ bundles: [item], unionRestart });
+            const body = JSON.parse(options.body);
+            requests.push(body);
+            switch (body.action) {
+                case 'prepare-union-restart': return Response.json({ ...facts, ticket: 'owned-ticket' });
+                case 'confirm-union-restart': unionRestart = { ...facts, id: 'owned-job', phase: 'queued' }; break;
+                case 'cancel-union-restart': unionRestart = { ...unionRestart, phase: 'finished', outcome: 'cancelled' }; break;
+                default: assert.fail('unexpected request');
+            }
+            return Response.json(unionRestart);
+        } });
+    assert(byTestId(tree, 'pud-update-selected').props.disabled);
+    await byTestId(tree, 'pud-restart-update-prepare').props.onClick();
+    const review = render();
+    assert.match(text(review), /系统托盘/);
+    assert.deepEqual(requests, [{ action: 'prepare-union-restart', name: item.name, version: '1.1.0' }]);
+    await byTestId(review, 'pud-restart-update-confirm').props.onClick();
+    const queued = render();
+    assert.match(text(byTestId(queued, 'pud-restart-update')), /已安排在下次启动/);
+    assert(!byTestId(queued, 'pud-manual-update-steps'));
+    await byTestId(queued, 'pud-restart-update-cancel').props.onClick();
+    assert.match(text(byTestId(render(), 'pud-restart-update')), /已取消/);
+    assert.deepEqual(requests.slice(1), [{ action: 'confirm-union-restart', ticket: 'owned-ticket' }, { action: 'cancel-union-restart', id: 'owned-job' }]);
+});
+
+test('a fresh Desktop compaction remains a selectable online update', async () => {
+    const item = bundle('owned-isolated', '1.0.0', {
+        canUpdate: true, versionStatus: 'available', updateStatus: 'available', latestVersion: '1.1.0',
+        generationPreflight: { status: 'passed', compaction: 'fresh-desktop' },
+    });
+    const { tree } = await renderPanel({ snapshot: { bundles: [item] }, scanResult: { items: [item] }, checked: [item.name] });
+    assert.equal(byTestId(tree, 'pud-update-selected').props.disabled, false);
+    assert.match(text(byTestId(tree, 'pud-online-compaction')), /精简不再使用的旧运行文件/);
+    assert.equal(byTestId(tree, 'pud-restart-update-prepare'), undefined);
+});
+
+test('the panel header shows the actual updater build and does not invent a version', async () => {
+    const version = '0.6.20-restart-test.2';
+    const shown = (await renderPanel({ snapshot: { doctorVersion: version, bundles: [] } })).tree;
+    const unknown = (await renderPanel({ snapshot: { bundles: [] } })).tree;
+    assert.match(text(find(shown, node => node.type === 'h1')), /v0\.6\.20-restart-test\.2/);
+    assert.doesNotMatch(text(find(unknown, node => node.type === 'h1')), /v\d/);
+});
+
+test('a restart record without reviewable identity still shows a fail-closed notice', async () => {
+    const { tree } = await renderPanel({ snapshot: { bundles: [], unionRestart: { phase: 'unknown', reason: 'union-restart-record-invalid' } } });
+    const notice = byTestId(tree, 'pud-restart-update');
+    assert.match(text(notice), /无法核验已安排的更新记录/);
+    assert(!text(notice).includes('undefined'));
+    assert(!byTestId(tree, 'pud-restart-update-cancel'));
+});
+
 test('a page sync failure names the failed web plugin separately from the installed result', async () => {
     const operation = batch('applied', {}, [{ name: 'dsh-plugin-wsl-env', status: 'updated' }]);
     const { tree } = await renderPanel(tableState(operation), { useClientSync: select => select({ syncing: false,

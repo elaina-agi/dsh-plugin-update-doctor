@@ -7,6 +7,12 @@ function request(body,headers=panelHeaders){return new Request('http://dsh.inter
 function fixture(){
  const calls=[];
  const service={redact:value=>value,
+  unionRestart: {
+   status: async () => ({ phase: 'queued', name: 'sample' }),
+   prepare: async (name, version) => { calls.push(['restart-prepare', name, version]); return { ticket: 'prepared' }; },
+   confirm: async ticket => { calls.push(['restart-confirm', ticket]); return { phase: 'queued' }; },
+   cancel: async id => { calls.push(['restart-cancel', id]); return { phase: 'finished', outcome: 'cancelled' }; },
+  },
   prepareBatch:async items=>{calls.push(['prepare',items]);return{ticket:'test-ticket',items,taskPolicies:['wait-for-idle','cancel-active']};},
   commit:async(ticket,choices)=>{calls.push(['commit',ticket,choices]);return{operationId:'test-job'};},
   locks:async name=>{calls.push(['locks',name]);return{status:'checked'};},
@@ -46,6 +52,25 @@ test('manual guide is owner-panel only and rejects supplied paths, commands and 
  assert.equal(response.headers.get('cache-control'),'no-store');
  assert.deepEqual(calls,[['manual-guide','sample','1.0.1']]);
 });
+test('restart update uses protected routes and accepts only the exact review, ticket or job id', async () => {
+ const {handler,calls}=fixture();
+ const prepare={action:'prepare-union-restart',name:'sample',version:'1.0.1'};
+ const confirm={action:'confirm-union-restart',ticket:'prepared'};
+ const cancel={action:'cancel-union-restart',id:'restart-job'};
+ for(const body of [prepare,confirm,cancel]) {
+  assert.equal((await handler(request(body,{...panelHeaders,'sec-fetch-site':'cross-site'}))).status,403);
+  assert.equal((await handler(request({...body,path:'not-accepted'}))).status,400);
+ }
+ assert.equal((await handler(request({action:'confirm-union-restart'}))).status,400);
+ assert.deepEqual(calls,[]);
+ assert.equal((await (await handler(request(prepare))).json()).ticket,'prepared');
+ assert.equal((await (await handler(request(confirm))).json()).phase,'queued');
+ assert.equal((await (await handler(request(cancel))).json()).outcome,'cancelled');
+ const status=await handler(new Request('http://dsh.internal/api/plugin-update-doctor?action=union-restart'));
+ assert.equal((await status.json()).phase,'queued');
+ assert.deepEqual(calls,[['restart-prepare','sample','1.0.1'],['restart-confirm','prepared'],['restart-cancel','restart-job']]);
+});
+
 test('successful panel admission still requires confirmation ticket and stop consent is not invented',async()=>{
  const {handler,calls}=fixture();assert.equal((await handler(request({action:'commit'}))).status,400);assert.deepEqual(calls,[]);
  const result=await handler(request({action:'commit',ticket:'test-ticket'}));assert.equal(result.status,200);

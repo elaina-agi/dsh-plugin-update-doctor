@@ -370,7 +370,8 @@ function registryFetcher(records,{corrupt}={}) {
 }
 function closureStager(root,records,options={}) {
     const fetcher=registryFetcher(records,options);
-    return new UnionGenerationStager(join(root,'union'),{registryStager:new RegistryStager(join(root,'staged'),{fetcher}),fetcher});
+    return new UnionGenerationStager(join(root,'union'),{registryStager:new RegistryStager(join(root,'staged'),{fetcher}),fetcher,
+        resolveOnlineCompaction: options.resolveOnlineCompaction});
 }
 
 test('compatible range changes rebind the staged dependency evidence without downloading a new dependency',async t=>{
@@ -430,6 +431,73 @@ test('a target that needs new dependencies plans a read-only download and stages
     assert.deepEqual(recoveredEntries.find(entry=>entry.name===prefix+'node_modules/owned-a/package.json').bytes,nextEntries.find(entry=>entry.name===prefix+'node_modules/owned-a/package.json').bytes);
     const leftovers=await readdir(join(root,'union'));
     assert(!leftovers.some(name=>name.startsWith('closure-')),'the materialised closure directory is removed');
+});
+
+test('verified fresh Desktop admits online compaction at the retention cap, with restart as fallback', async t => {
+    const { root, packageDir } = await closureFixture(t);
+    const versions = Array.from({ length: 7 }, (_, index) => `0.11.${index}`);
+    const records = [await installDependency(packageDir, 'cheerio', '1.2.0'), await installDependency(packageDir, 'turndown', '7.2.4'),
+        await installDependency(packageDir, '@joplin/turndown-plugin-gfm', '1.0.68'), await installDependency(packageDir, 'owned-a', '1.0.0'),
+        ...versions.map(version => ({ name: ISOLATED, version, archive: isolatedArchive(version) }))];
+    let authorizedReference;
+    const stager = closureStager(root, records, { resolveOnlineCompaction(reference) {
+        return Boolean(authorizedReference && reference.name === authorizedReference.name && reference.archiveKey === authorizedReference.archiveKey
+            && reference.sha256 === authorizedReference.sha256 && reference.runtimeGeneration.evidenceSha256 === authorizedReference.runtimeGeneration.evidenceSha256);
+    } });
+    let knownReference;
+    let directory = packageDir;
+    for (let index = 1; index < 6; index++) {
+        const input = { name: ISOLATED, from: versions[index - 1], to: versions[index], packageDirectory: directory, knownReference };
+        if (index === 1) await assert.rejects(stager.stageCompactPair(input), { code: 'union-compaction-not-needed' });
+        if (index === 3) {
+            authorizedReference = knownReference;
+            const compactAdmission = await stager.inspectPair(input);
+            assert.equal(compactAdmission.compaction, 'fresh-desktop', 'compaction is proactive, not an overflow workaround');
+            authorizedReference = null;
+            await assert.rejects(stager.stagePair({ ...input, expected: compactAdmission }), { code: 'union-preflight-changed' });
+        }
+        const { next } = await stager.stagePair(input);
+        knownReference = stager.reference(next);
+        directory = join(root, `installed-${index}`);
+        await installEntries(inspectUnionArchive(await readFile(next.archivePath)), directory);
+    }
+    const input = { name: ISOLATED, from: versions[5], to: versions[6], packageDirectory: directory, knownReference };
+    await assert.rejects(stager.inspectPair(input), { code: 'union-retention-limit' });
+    await assert.rejects(stager.stagePair(input), { code: 'union-retention-limit' });
+    const fallback = await stager.stageCompactPair(input);
+    assert.equal(fallback.baseline.compaction, undefined, 'queued restart does not borrow the ordinary online authorization');
+    authorizedReference = { ...knownReference, sha256: 'f'.repeat(64) };
+    await assert.rejects(stager.inspectPair(input), { code: 'union-retention-limit' });
+    authorizedReference = knownReference;
+    const admission = await stager.inspectPair(input);
+    assert.equal(admission.compaction, 'fresh-desktop');
+    const online = await stager.stagePair({ ...input, expected: admission });
+    assert.equal(online.baseline.compaction, 'fresh-desktop', 'dispatch can tell that this ordinary plan requires fresh Desktop proof');
+
+    const current = knownReference.runtimeGeneration;
+    const originalEntries = inspectUnionArchive(await readFile(join(stager.root, knownReference.archiveKey)));
+    const retainedEntries = entries => entries.filter(entry => entry.name.startsWith(`package/${current.generation}/`));
+    for (const { next, previous, baseline } of [fallback, online]) {
+        const targetGeneration = next.runtimeGeneration.generation;
+        assert.equal(baseline.reference.archiveKey, knownReference.archiveKey);
+        assert.deepEqual(next.runtimeGeneration.retained.map(entry => entry.generation), [current.generation]);
+        assert.deepEqual(previous.runtimeGeneration.retained.map(entry => entry.generation), [current.generation, targetGeneration]);
+        assert.equal(next.runtimeGeneration.rootOriginalVersion, versions[0]);
+        assert.equal(previous.runtimeGeneration.rootOriginalSha256, current.rootOriginalSha256);
+        for (const staged of [next, previous]) {
+            const entries = inspectUnionArchive(await readFile(staged.archivePath));
+            assert.deepEqual(retainedEntries(entries), retainedEntries(originalEntries), 'active old paths survive with original bytes');
+            assert(current.retained.every(old => !entries.some(entry => entry.name.startsWith(`package/${old.generation}/`))));
+            const stageFiles = await readdir(dirname(staged.archivePath));
+            assert.deepEqual(stageFiles.filter(name => /^source-\d/.test(name)).sort(), [versions[0], versions[5], versions[6]].map(version => `source-${version}.tgz`));
+        }
+        await stager.reopen(stager.reference(next));
+    }
+    await stager.verifyInstalledArchive(knownReference, directory);
+    assert.equal(await stager.retire(stager.reference(fallback.previous), async () => false), false);
+    assert.equal(await stager.retire(stager.reference(fallback.previous), async () => true), true);
+    assert.equal(await stager.retire(stager.reference(fallback.previous), async () => true), true);
+    await stager.verifyInstalledArchive(knownReference, directory);
 });
 
 test('a closure archive that fails its published integrity leaves no stage behind',async t=>{

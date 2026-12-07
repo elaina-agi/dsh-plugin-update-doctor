@@ -18,6 +18,38 @@ test('derived Union verification keeps local source and requires exact running n
 test('lost Union install reply remains unknown and never dispatches speculative recovery',async()=>{
  const f=fakeService({result:null}),item={name,enabled:true,from:'0.10.24',to:'0.10.25',nextReference:reference('0.10.25'),previousReference:reference('0.10.24'),baseline:{},fingerprint:f.s.fingerprint(f.bundle)},job={id:'owned',controller:new AbortController()};await performUnionGeneration(f.s,job,item,{archivePath:'next'},{archivePath:'old'});assert.equal(item.status,'unknown');assert.equal(item.unionOutcomeUnknown,true);assert.deepEqual(f.calls,['remove','install']);
 });
+test('a compact online replacement rechecks and consumes proof before the official manager is called', async t => {
+    for (const stale of [true, false]) await t.test(stale ? 'revoked after admission' : 'still current', async () => {
+        const f = fakeService();
+        const current = reference(f.bundle.version);
+        const item = { name, enabled: true, from: f.bundle.version, to: '0.11.0',
+            baseline: { kind: 'union', reference: current, compaction: 'fresh-desktop' },
+            nextReference: reference('0.11.0'), previousReference: current, fingerprint: f.s.fingerprint(f.bundle) };
+        const order = [];
+        f.s.unionCompaction = {
+            canCompact(ref) { assert.equal(ref, current); return true; },
+            async beforeDispatch(pkg, ref) {
+                assert.equal(pkg, name); assert.equal(ref, current);
+                order.push('consume');
+                return () => !stale;
+            },
+        };
+        const remove = f.s.manager.removeBundle;
+        f.s.manager.removeBundle = () => { order.push('remove'); return remove(); };
+        const job = { id: 'owned', controller: new AbortController() };
+        const run = () => performUnionGeneration(f.s, job, item, { archivePath: 'next' }, { archivePath: 'previous' });
+        if (stale) {
+            await assert.rejects(run(), /union-compaction-evidence-changed/);
+            assert.deepEqual(order, ['consume']);
+            assert.equal(item.unionDispatchStarted, undefined);
+        } else {
+            await run();
+            assert.deepEqual(order, ['consume', 'remove']);
+            assert.deepEqual(f.calls, ['remove', 'install']);
+        }
+    });
+});
+
 test('ordinary confirmation does not grant derived Union source acknowledgement',async()=>{
  const s=Object.create(DoctorService.prototype);await assert.rejects(()=>s.commitBatch('owned',{plan:{items:[{installMode:'union-generation'}]}},{}),e=>e.code==='union-generation-confirmation-required');
 });

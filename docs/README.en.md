@@ -6,9 +6,9 @@
 
 [简体中文](<../README.md>) · **English**
 
-**Update the plugins the official marketplace cannot update, without leaving DSH.**
+**Check all installed plugins, batch-update eligible releases, roll back safely, and explicitly risk-update incompatible versions inside DSH.**
 
-WSL-style plugins that reshape Host base rows have no update entry in the official panel: their source is a local archive, and the official path accepts only a registry spec under the plugin's own name or a pinned Git commit. This panel installs the **unmodified published archive** over the running copy — installation is still performed by the **official DSH plugin manager**, verified per file afterwards. Ordinary npm plugins keep going through the official path, with a central check, batch selection and per-phase timings on top.
+An independent third-party DSH plugin that delegates all installations and removals to the **official DSH plugin manager**. Scan public registries in one pass, update eligible plugins in batches, roll back to the previous version after an upgrade, or explicitly risk-update a single incompatible release. For structural plugins that reshape Host base rows (such as WSL), the panel installs the **unmodified published archive** over the running copy without uninstalling first, avoiding the duplicate-registration race.
 
 [![npm version](https://img.shields.io/npm/v/dsh-plugin-update-doctor?label=npm&color=276A73&logo=npm)](https://www.npmjs.com/package/dsh-plugin-update-doctor)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-345784)](#requirements)
@@ -18,7 +18,7 @@ WSL-style plugins that reshape Host base rows have no update entry in the offici
 
 </div>
 
-An independent third-party plugin that uses the official DSH plugin manager. Checking for updates does not install anything. Updates start only after you review and confirm them.
+Checking for updates does not modify any plugin. Actual updates, rollbacks, and single-version exemptions require explicit confirmation in the panel.
 
 ## Install
 
@@ -38,30 +38,31 @@ Click **Install**. Then open **Plugin online updates** in the sidebar; enable th
 
 ## Use the updater
 
-1. **Check for releases.** Click **Check all updates**. The list distinguishes a newer release from an update you can actually select. Nothing is selected automatically.
-2. **Select and confirm.** Choose up to 20 eligible plugins and click **Update selected**. To update the updater itself, select it on its own. For a regular batch, leave **Wait for current tasks to finish naturally (Default)** selected and click **Confirm and wait for idle**. If you explicitly choose to stop running Agent tasks, queued inputs may be cleared, but completed work is not undone.
-3. **Roll back or explicitly update an incompatible release.** After a successful update, eligible rows offer **Roll back to previous version** (restoring only the package version, not plugin settings or data). If only an incompatible newer release exists, it stays excluded from batches, and a single-plugin **Risk update** entry lets you explicitly check the risk acknowledgement in a dedicated dialog to grant an exact-version exemption through the official manager (automatically revoked if the install fails without leaving the target installed).
-4. **Review each result.** The installed version, Host activation, and web components are checked separately. A failure or required restart stops later items in the batch. DSH does not restart automatically. If a result is unknown, check the installed state before trying again.
-5. **Expand a row when it feels slow.** Each expanded result shows how long the updater's own pre-install checks, the Host's remove/install/reload, and the post-install verification took. Version scanning fetches public registry metadata directly and defers archive verification to the parallel prepare phase; the Host and pnpm usually dominate, and the updater does not skip checks to look faster.
+1. **Fast update scan.** Click **Check all updates**. For recognized public registries, the updater fetches package metadata directly in parallel. Newer releases and batch eligibility are shown separately; nothing is selected automatically.
+2. **Batch update.** Select up to 20 eligible plugins and click **Update selected** (select the updater on its own to self-update). Archive downloads and safety checks run in parallel during preparation. By default, the updater waits for running Agent tasks to finish naturally; if you explicitly choose to stop tasks, queued inputs may be cleared, while completed work is not undone.
+3. **Roll back to the previous version.** After a successful upgrade, eligible rows offer **Roll back to previous version**. Rollback restores only the package version and does not undo plugin settings, state, or data.
+4. **Single-plugin risk update for incompatible releases.** If only an incompatible newer release exists, it stays excluded from batches. A dedicated **Risk update** entry lets you explicitly check the risk acknowledgement to grant an exact-version exemption through the official manager; if installation fails without leaving the target installed, the newly added exemption is automatically revoked.
+5. **Review verification and timings.** Installed version, Host activation, and web component sync are verified separately. A failure or required restart stops later items in the batch, and DSH never restarts automatically. Expand any row to inspect pre-install verification, Host remove/install/reload, and post-install verification timings.
 
 ## Supported updates
 
 | Installation | What to expect |
 | --- | --- |
-| **Public npm plugins** | The updater checks the old and new archives, then asks the official manager to install the exact target version while keeping the npm source. The manager downloads the package again. This is not an atomic replacement, and rollback is not guaranteed. |
+| **Public npm plugins** | Scans public registries for compatible releases, verifies old and new archives during preparation, and asks the official manager to install the exact target while keeping the npm source. The manager downloads the package again; this is not an atomic replacement, and rollback is not guaranteed. Supports one-click rollback to the previous version. |
+| **Plugins with dependencies (such as Union Search)** | Same official lane as any npm plugin: the official manager installs the npm spec and the package manager resolves dependencies. Dependencies are no longer re-packed into a local archive. |
+| **Structural plugins that reshape Host base rows (such as WSL)** | Installs the **unmodified published archive** over the running copy without deselecting it first — deselecting restores suppressed base services and triggers the duplicate-registration race. Public npm upgrades and rollbacks prefer keeping the npm source, falling back to the verified previous local archive only when needed. |
+| **Incompatible releases (general)** | Respects existing official profile version exemptions. Unexempted incompatible releases never enter batch updates and can only be installed individually after explicit per-version risk confirmation in the panel. |
 | **Plugins blocked from online replacement** | When offered, **Check manual update** provides verified official Desktop CLI instructions instead of installing automatically. |
-| **Plugins with dependencies (such as Union Search)** | Same lane as any npm plugin: the official manager installs the npm spec and the package manager resolves dependencies. Dependencies are no longer re-packed into a local archive. |
-| **Plugins that reshape Host base rows (such as WSL)** | The unmodified published archive is installed over the running copy, without deselecting it first — a deselect restores the suppressed base services, which is exactly the duplicate-registration race. Public npm upgrades and rollbacks prefer keeping the npm source, with verified local archive fallback only when needed; version, bytes and expected Host rows are verified afterwards. |
 | **The updater itself** | Eligible npm installations and supported installations pinned to a full GitHub commit use a separate confirmation. Local file and linked installations cannot self-update. |
-| **Private sources, local configuration bundles, and protected plugins** | These are not included in regular public npm batches. A local MCP bundle can appear in the installed list without having an online version to check. |
+| **Private sources, local configuration bundles, and protected plugins** | Excluded from regular public npm batches. A local MCP bundle can appear in the installed list without having an online version to check. |
 
-Before an install the updater checks four things only: the source is public, the package name/version/bytes match, the archive unpacks safely, and the patch parses without touching the recovery control plane. It no longer reviews what a given upstream version looks like: which base rows are suppressed, how many rows exist, `bin`, dependencies and peer ranges are data. Limits the Host owns — install-script approval, read-only management packages — are not overridden. The updater never forcibly unlocks files, terminates processes, or grants automatic/batch version exemptions (single-plugin incompatible updates require explicit per-version risk confirmation in the panel).
+Before an install the updater checks four things only: the source is public, the package name/version/bytes match, the archive unpacks safely, and the patch parses without touching the recovery control plane. It no longer reviews what a given upstream version looks like: which base rows are suppressed, how many rows exist, `bin`, dependencies, and peer ranges are recorded as data. Limits the Host owns — install-script approval and read-only management packages — are not overridden. The updater never forcibly unlocks files, terminates processes, or grants automatic/batch version exemptions.
 
 ## Troubleshooting
 
-- **A newer version is listed but cannot be selected.** Expand **Details** on that row. The install source, DSH compatibility, or archive check may rule it out. Archive checks for regular npm plugins need access to `registry.npmjs.org` even when version discovery uses a supported mirror.
+- **A newer version is listed but cannot be selected for batch update.** Expand **Details** on that row. Common reasons include DSH version incompatibility (use the row's single-plugin **Risk update** entry instead), a legacy derived generation left by an older updater version (reinstall the official npm package once via the plugin manager), or archive verification requiring access to `registry.npmjs.org` even when version discovery uses a supported mirror.
 - **The result says Updated but a web component did not load.** Refresh the whole page and check again. This does not reinstall the plugin. If the issue persists, include the plugin name and the error shown under **Web plugin components**.
+- **Checks or downloads feel slow. Is a proxy missing?** **Diagnostics and history** contains **Local proxy (this updater only)**: a loopback `http://` proxy such as `http://127.0.0.1:7890`, with a **Test connectivity** button that runs a direct and a proxied request. It only affects this updater's metadata and archive downloads and never changes the Host manager's or pnpm's networking.
 - **The same update behaves differently on two PCs.** Compare the updater version, target plugin versions, and install sources. Click **Copy error report** on the failed row or **Copy diagnostics report** in the toolbar. Review the report for sensitive paths or credentials before attaching it to an [issue](<https://github.com/elaina-agi/dsh-plugin-update-doctor/issues>).
-- **Checks or downloads feel slow. Is a proxy missing?** **Diagnostics and history** contains **Local proxy (this updater only)**: a loopback `http://` proxy such as `http://127.0.0.1:7890`, with a **Test connectivity** button that runs a direct and a proxied request. It never changes the Host manager's or pnpm's networking, so it cannot speed up installation or reload.
 
 See [verification and release notes](<VERIFICATION.md>) for test coverage and [publication and privacy notes](<PUBLICATION.md>) for release details (in Chinese).

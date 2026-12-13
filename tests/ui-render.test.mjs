@@ -376,3 +376,36 @@ test('a page sync failure names the failed web plugin separately from the instal
     assert(text(byTestId(tree, 'pud-client-sync')).includes('不会重装插件'));
     assert(text(byTestId(tree, 'pud-batch-outcome')).includes('所选项目均已完成'));
 });
+
+test('a recently updated plugin offers a rollback button and warns that settings and data are not reverted', async () => {
+    const item = bundle('sample-plugin', '1.1.0', {
+        canRollback: true, rollbackVersion: '1.0.0', rollbackId: 'rb-1',
+    });
+    const requests = [];
+    const fetcher = async (url, init = {}) => {
+        const body = init.body ? JSON.parse(init.body) : null;
+        requests.push([url, init.method ?? 'GET', body]);
+        if (body?.action === 'prepare-rollback') {
+            return Response.json({
+                id: 'plan-rb-1', operation: 'batch-rollback', profile: 'desktop', ticket: 'ticket-rb-1',
+                expiresAt: new Date(Date.now() + 60_000).toISOString(),
+                taskPolicy: 'wait-for-idle', taskPolicies: ['wait-for-idle', 'cancel-active'],
+                items: [{ name: 'sample-plugin', from: '1.1.0', to: '1.0.0', version: '1.0.0', rollbackId: 'rb-1', installMode: 'registry-spec' }],
+                warnings: ['Only the plugin package code is rolled back.'],
+            });
+        }
+        return Response.json({ profile: 'desktop', runtimeVersion: '0.3.0-rc.1', bundles: [item], history: [] });
+    };
+    const { tree, render } = await renderPanel({ snapshot: { bundles: [item] }, fetch: fetcher });
+    const button = byTestId(tree, 'pud-rollback');
+    assert(button, 'rollback button must render when canRollback is true');
+    assert.match(text(button), /1\.0\.0/);
+    button.props.onClick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert(requests.some(([, method, body]) => method === 'POST' && body?.action === 'prepare-rollback' && body.name === 'sample-plugin'));
+    const opened = render();
+    const safety = byTestId(opened, 'pud-rollback-safety');
+    assert(safety, 'confirmation dialog must show rollback data warning');
+    assert(text(safety).includes('仅还原插件代码'));
+    assert(text(safety).includes('配置、状态或数据'));
+});

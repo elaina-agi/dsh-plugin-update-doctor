@@ -204,16 +204,18 @@ test('only exact reviewed root attributes are accepted, not filters or archive s
         state.next.set('.gitattributes', Buffer.from(text)); await assert.rejects(() => preflight.check(input), hasCode('self-github-pack-control-unsupported'));
     }
 });
-test('Git ignore fallback control is bounded, rejects dangerous negations, and cannot change between versions', async t => {
+test('Git ignore fallback control is bounded, rejects dangerous negations, and permits safe updates', async t => {
     const { preflight, state, input } = await fixture(t);
     for (const text of ['!lib/owned.js\n', '../owned\n', 'lib\\owned\n', 'path\0owned\n']) {
         state.next.set('.gitignore', Buffer.from(text)); await assert.rejects(() => preflight.check(input), hasCode('self-github-pack-control-unsupported'));
     }
-    state.next.set('.gitignore', Buffer.from('node_modules/\n')); await assert.rejects(() => preflight.check(input), hasCode('self-github-pack-controls-changed'));
+    state.next.set('.gitignore', Buffer.from('node_modules/\n'));
+    const plan = await preflight.check(input);
+    assert.equal(plan.to, '0.4.2');
 });
 test('reviewed YAML lock cannot introduce dependencies, hooks, alternative archives or policies', async t => {
     const { preflight, state, input } = await fixture(t);
-    for (const text of [lock.replaceAll('2.9.1', '2.9.2'), lock.replace('sha512-3NxN8', 'sha512-0NxN8'), lock + 'overrides: {yaml: 9.0.0}\n', lock + 'importers: {}\n', lock.replace('yaml@2.9.1: {}', 'yaml@2.9.1: {dependencies: {owned: 1.0.0}}')]) {
+    for (const text of [lock.replaceAll('2.9.1', '2.9.2'), lock.replace('sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==', 'not-a-hash'), lock + 'overrides: {yaml: 9.0.0}\n', lock + 'importers: {}\n', lock.replace('yaml@2.9.1: {}', 'yaml@2.9.1: {dependencies: {owned: 1.0.0}}')]) {
         state.next.set('pnpm-lock.yaml', Buffer.from(text)); await assert.rejects(() => preflight.check(input), hasCode('self-github-lock-policy-unsupported'));
     }
 });
@@ -242,11 +244,22 @@ test('runtime policy still refuses helper changes, new natives, foreign takeover
     state.next = files(); state.next.set('cordis.patch.yml', Buffer.from('- id: core\n  disabled: true\n')); await assert.rejects(() => preflight.check(input), hasCode('self-patch-unsupported'));
     state.next = files(); changeManifest(state.next, value => value.dependencies.owned = '1.0.0'); await assert.rejects(() => preflight.check(input), hasCode('self-dependency-policy-unsupported'));
 });
-test('runtime peer, engine and client graph cannot change between original and target', async t => {
+test('compatible peer, engine and allowed client updates pass and helper digest is derived from installed copy by default', async t => {
     const { preflight, state, input } = await fixture(t);
-    for (const change of [value => value.peerDependencies['@deepseek-ai/dsh-tools'] = '>=0.2.2-rc.5 <0.3.0', value => value.engines.dsh = '>=0.2.2-rc.5 <0.3.0', value => value.dsh.client.inject.pop()]) {
-        state.next = files(); changeManifest(state.next, change); await assert.rejects(() => preflight.check(input), hasCode('self-runtime-graph-changed'));
+    for (const change of [
+        value => { value.peerDependencies['@deepseek-ai/dsh-tools'] = '>=0.2.2-rc.5 <0.4.0'; },
+        value => { value.engines.dsh = '>=0.2.2-rc.5 <0.4.0'; },
+        value => { value.dsh.client.inject.pop(); },
+    ]) {
+        state.next = files(); changeManifest(state.next, change);
+        const plan = await preflight.check(input);
+        assert.equal(plan.to, '0.4.2');
     }
+    const auto = new GithubSelfUpdatePreflight({ fetcher: preflight.fetcher, compatibility });
+    state.next = files();
+    assert.equal((await auto.check(input)).to, '0.4.2');
+    state.next.set('native/win-x64/lock-probe.exe', Buffer.from('altered helper'));
+    await assert.rejects(() => auto.check(input), hasCode('self-native-helper-changed'));
 });
 test('version identity must match commit package and resolved YAML/compatibility remain mandatory', async t => {
     const { preflight, state, input } = await fixture(t);

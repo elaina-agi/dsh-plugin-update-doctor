@@ -93,3 +93,57 @@ test('a structural bundle is restored by installing over it, never by removing i
     assert.deepEqual(calls, ['install:1.0.0'], 'overwrite instead of remove-then-install');
     assert.equal(item.status, 'restored');
 });
+
+test('a structural manual restore that returns restart-required hands off instead of staying failed', async t => {
+    const f = await serviceFixture(t, { names: ['owned-plugin'] });
+    const prev = await f.stager.stage('owned-plugin', '1.0.0');
+    const next = await f.stager.stage('owned-plugin', '1.1.0');
+    const prevRef = f.stager.reference(prev), nextRef = f.stager.reference(next);
+    Object.assign(f.bundles[0], { version: '1.1.0', source: 'file:' + next.archivePath, update: undefined });
+    const fp = f.service.fingerprint(f.bundles[0]);
+    const recovery = { id: 'r-restart', failedBatchId: 'b1', name: 'owned-plugin', from: '1.0.0', to: '1.1.0', enabled: true,
+        status: 'failed', expectedFingerprint: fp, installMode: 'archive', previous: prevRef, next: nextRef };
+    await f.service.identities.prepare(recovery);
+    f.service.structural.set('owned-plugin', true);
+    f.manager.installBundle = async path => {
+        Object.assign(f.bundles[0], { version: '1.0.0', source: 'file:' + path });
+        return { application: 'restart-required', stage: 'enable', changed: true };
+    };
+    const origVerify = f.stager.verifyInstalledOriginal.bind(f.stager);
+    f.stager.verifyInstalledOriginal = async () => {};
+    t.after(() => { f.stager.verifyInstalledOriginal = origVerify; });
+
+    const plan = await f.service.prepareRestore('owned-plugin');
+    const started = await f.service.commit(plan.ticket);
+    await f.service.jobs.get(started.operationId).work;
+    const resultItem = f.service.operation(started.operationId).record.items[0];
+    assert.equal(resultItem.status, 'restart-required');
+    assert.equal(resultItem.restartHandoff, true);
+    assert.equal(f.service.recoveryFor('owned-plugin')?.status, 'unknown', 'pending restart handoff is not left as a failed recovery');
+    const { readPendingRestart } = await import('../lib/restart-lane.js');
+    const pending = await readPendingRestart(f.service.restartRoot);
+    assert.equal(pending?.kind, 'restore');
+    assert.equal(pending?.to, '1.0.0');
+    assert.equal(pending?.structural, true);
+});
+
+test('archive recovery exception stays unknown instead of leaking as failed', async t => {
+    const f = await serviceFixture(t, { names: ['owned-plugin'] });
+    const prev = await f.stager.stage('owned-plugin', '1.0.0');
+    const next = await f.stager.stage('owned-plugin', '1.1.0');
+    const prevRef = f.stager.reference(prev), nextRef = f.stager.reference(next);
+    Object.assign(f.bundles[0], { version: '1.1.0', source: 'file:' + next.archivePath, update: undefined });
+    const recovery = { id: 'r-throw', failedBatchId: 'b1', name: 'owned-plugin', from: '1.0.0', to: '1.1.0', enabled: true,
+        status: 'failed', expectedFingerprint: f.service.fingerprint(f.bundles[0]), installMode: 'archive', previous: prevRef, next: nextRef };
+    await f.service.identities.prepare(recovery);
+    f.service.structural.set('owned-plugin', true);
+    f.manager.installBundle = async () => { throw new Error('transport dropped'); };
+
+    const plan = await f.service.prepareRestore('owned-plugin');
+    const started = await f.service.commit(plan.ticket);
+    await f.service.jobs.get(started.operationId).work;
+    const record = f.service.operation(started.operationId).record;
+    assert.equal(record.outcome, 'unknown');
+    assert.equal(record.items[0].status, 'unknown');
+    assert.equal(f.service.recoveryFor('owned-plugin')?.status, 'unknown');
+});

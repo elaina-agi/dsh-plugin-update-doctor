@@ -69,7 +69,7 @@ test('a rewritten-generation record is read as a legacy published-archive refere
     // The next write migrates the store to the current shape instead of dropping the record.
     await f.service.identities.settle('owned-plugin', legacy, null);
     const disk = JSON.parse(await readFile(f.service.identities.path, 'utf8'));
-    assert.equal(disk.schemaVersion, 7);
+    assert.equal(disk.schemaVersion, 8);
     assert.equal(disk.installed[0].runtimeGeneration, undefined);
     assert.equal(disk.installed[0].legacy, true);
 });

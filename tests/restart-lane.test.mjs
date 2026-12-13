@@ -160,3 +160,18 @@ test('the attempt limit stops the loop without touching the profile', async () =
         assert(String(await readFile(pendingRestartPath(root), 'utf8').catch(() => 'gone')) === 'gone');
     } finally { await cleanup(); }
 });
+
+test('a pending restore handoff that fails verification stays unknown and does not reinstall the rejected version', async () => {
+    const { root, service, calls, cleanup } = await fixture({ verified: false });
+    try {
+        await writePendingRestart(root, record({ from: '0.11.0', to: '0.10.25', kind: 'restore', structural: true,
+            nextReference: reference('0.10.25'), previousReference: reference('0.11.0') }));
+        const pending = await readPendingRestart(root);
+        assert.equal(pending.kind, 'restore');
+        const result = await resumePendingRestart(service);
+        assert.equal(result.outcome, 'unknown');
+        assert.equal(result.rollback.detail, 'restore-target-unverified');
+        assert.deepEqual(calls, [], 'must not reinstall the rejected version when a restore fails verification');
+        assert.equal(await readPendingRestart(root), null);
+    } finally { await cleanup(); }
+});

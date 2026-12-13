@@ -122,7 +122,7 @@ test('manual registry recovery missing response stays unknown and cannot be prep
 test('registry recovery identities upgrade schema and old format is read-only compatible',async t=>{
     const f=await serviceFixture(t,{failTarget:true,failRestore:true});await update(f);
     const {readFile}=await import('node:fs/promises');const disk=JSON.parse(await readFile(f.service.identities.path,'utf8'));
-    assert.equal(disk.schemaVersion,7,'a reader for an older schema must fail closed rather than apply archive recovery');
+    assert.equal(disk.schemaVersion,8,'a reader for an older schema must fail closed rather than apply archive recovery');
     const legacy={schemaVersion:1,installed:[],recoveries:[]};await writeFile(f.service.identities.path,JSON.stringify(legacy));
     const reload=new IdentityStore(f.service.identities.path);await reload.load();assert.equal(reload.warning,null);
     assert.equal(JSON.parse(await readFile(f.service.identities.path,'utf8')).schemaVersion,1,'loading legacy schema does not rewrite it');

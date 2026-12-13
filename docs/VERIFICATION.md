@@ -1,5 +1,14 @@
 # 验证记录与支持边界
 
+## v0.7.0：三条精简车道，不再审查上游形态
+
+- 删除 Union 依赖隔离重打包（`union-*` 8 个模块、`dependency-closure`、`dependency-generation-policy`）与 WSL 代际重打包（`generation`、`wsl-proof`、`wsl-policy`、`wsl-lane`、`wsl-outcome`、`running-generation`），共 16 个模块；`service.js`、HTTP 路由、`restart-lane.js` 与身份存储同步移除对应分支。插件行数从约 6.6 万字符的核心降到「普通 npm / 结构型覆盖 / 自更新」三条。
+- 安装前只保留四条不变量：公开来源（npm／npmmirror／固定提交）、包名+版本+SRI/SHA-256、归档安全解包、patch 可解析且不改动恢复控制面（`plugin-manager`、`plugin-update-doctor`）；本包点名的行必须解析到包内真实文件。抑制哪些基础行、新增多少行、`bin`、依赖与 peer 范围一律只记录不拒绝。
+- 结构型插件（patch 含 `override`）改为**用未修改的公开原包直接覆盖安装**，不再先卸载：卸载会唤醒被抑制的基础提供者并触发重复注册。失败用上一版原包覆盖回去。staging 产物与 npm 发布字节完全一致（`sha256 === originalSha256`），不再生成 `g/<hash>` 目录。
+- 真实归档只读复核（本次改动后实测）：`dsh-plugin-wsl-env` `0.31.0`、`0.34.1`、`0.35.1` 全部通过新路径，识别为结构型（16/18 行、5 个 override）。改动前 `0.34.1`／`0.35.1` 分别被 `unexpected-wsl-core-override` 与 `wsl-package-resolution-contract-changed` 拒绝。
+- 全量回归（Node 24、并发 2）**434 项：433 通过、1 项未通过**；未通过仍是历史中同一个 Windows Restart Manager 用例（启动会话返回代码 29）。删除 16 个已下线的测试文件，新增 `tests/archive-guard.test.mjs`（最小预检、结构型识别、覆盖升级与覆盖回滚）。
+- 限制（诚实记录）：**尚未在真实 Desktop 面板上把 WSL 从 `0.31.0` 更新到 `0.35.1`**；覆盖安装路径由单元测试与真实归档只读检查覆盖，重复注册竞态是否真的不会发生，仍需一次真实宿主验证。面板里“退出后更新”整段的 UI 代码仍然存在但已不可触发（后端车道已删除），等浏览器验收时一并清理。
+
 ## 开发分支：隔离插件退出后更新与归档维护
 
 - 在线更新现在会利用已核验的正常退出：观察记录绑定精确的已安装归档及证据哈希；只有启动时确认前一个 Desktop 和 Host 均不再运行，且安装身份未变，才在正常在线更新中精简旧代。首次没有记录时只建立观察；同进程热重载、仅 Host 重启、可疑或丢失的记录不放行。替换前再次核验并消耗本次资格，仍保留当前运行代和回退资源。

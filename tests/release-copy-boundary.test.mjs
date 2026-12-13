@@ -9,19 +9,20 @@ const read=relative=>fs.readFile(path.join(root,relative),'utf8');
 const historical=['docs/DETAIL.md','docs/RELEASE_NOTES_0_5_1.md','docs/RELEASE_REVIEW_0_5_1.md'];
 
 test('current isolation path does not claim a general Host reload fix; old release limits remain historical',async()=>{
- for(const file of historical){const text=await read(file);assert(text.includes('Union Search'),file);assert(/(?:不支持|不能完整解决)/u.test(text),file);assert(/(?:风险拦截|风险处理)/u.test(text),file);}
+ for(const file of historical.slice(1)){const text=await read(file);assert(text.includes('Union Search'),file);assert(/(?:不支持|不能完整解决)/u.test(text),file);assert(/(?:风险拦截|风险处理)/u.test(text),file);}
+ const detail=await read('docs/DETAIL.md');assert(detail.includes('未修改的公开原包'),'the structural lane installs the published archive');
  const zh=await read('README.md');
- for(const phrase of ['同一个面板确认更新','按依赖结构','不按插件名或版本白名单','不修复宿主热加载','已核验的本地归档']) assert(zh.includes(phrase),phrase);
+ for(const phrase of ['未修改的公开原包','覆盖安装','不再审查某个上游版本的形态','不碰恢复控制面']) { assert(zh.includes(phrase)||detail.includes(phrase),phrase); }
  const en=await read('docs/README.en.md');
- assert(en.includes('Union Search'));assert(en.includes("does not fix the Host's general hot-reload limitations"));
- assert(en.includes('local archive'));assert(en.includes('rollback is not guaranteed'));
+ assert(en.includes('Union Search'));assert(en.includes('unmodified published archive'));
+ assert(en.includes('duplicate-registration race'));assert(en.includes('rollback is not guaranteed'));
  const client=await read('client.js');assert(client.includes('本更新器只拦截风险'));assert(client.includes('it does not fix Host reload'));
 });
 
 test('current copy keeps source and recovery promises narrow; history keeps detailed policy',async()=>{
  const notes=await read('docs/RELEASE_NOTES_0_5_1.md');
  assert(notes.includes('同一版本'));assert(notes.includes('额外确认'));assert(notes.includes('声明不变'));assert(notes.includes('已有会话'));assert(notes.includes('不是原子替换'));assert(notes.includes('浏览器交互验收'));
- const main=await read('README.md');assert(main.includes('结果已知'));assert(main.includes('当前安装身份匹配'));assert(main.includes('旧版归档可核验'));
+ const main=await read('README.md');assert(main.includes('公开来源'));assert(main.includes('包名/版本/字节完整性'));assert(main.includes('不改动恢复控制面'));
  assert(main.includes('保留 npm 来源'));assert(main.includes('会重新下载'));assert(main.includes('不是原子替换'));assert(main.includes('不保证回滚一定成功'));
  const union=await read('docs/UNION_GENERATION_0_5_2.md'),requirements=await read('docs/WINDOWS_REQUIREMENTS.md');
  assert(union.includes('完整依赖本地代际归档'));assert(union.includes('缺包／未知／外部改变不提供可用恢复资格'));
@@ -33,7 +34,7 @@ test('README is a current quick start and links to the preserved verification hi
  assert(main.includes('[验证与版本记录](<docs/VERIFICATION.md>)'));assert(main.includes('DSH 实际使用的 Node.js `>=24`'));
  assert(!/(?:^|\n)#{1,6}\s+v?\d+\.\d+\.\d+|16\/16|0\.26\.2\s*→\s*0\.29\.0/u.test(main),'historical releases and individual run results belong in the verification notes');
  for(const [file,text]of [['docs/VERIFICATION.md',verification],['docs/WSL_STRUCTURAL_0_5_3.md',wsl]]){assert(text.includes('0.29.0'),file);assert(text.includes('16/16'),file);}
- assert(verification.includes('第二台设备尚未实测'));assert(detail.includes('行集合、`!!js` 表达式与导出键集合不再逐版本审查'));assert(windows.includes('真实网络fallback切换'));
+ assert(verification.includes('尚未在真实 Desktop 面板上'));assert(detail.includes('四条通用不变量'));assert(windows.includes('真实网络fallback切换'));
  assert(requirements.includes('DSH实际执行插件的Node ≥24'));assert(requirements.includes('.NET Framework 4.x'));assert(requirements.includes('不需要C#编译器'));assert(requirements.includes('诊断未知并不是所有路线的统一硬阻断'));assert(requirements.includes('历史验收包不被覆盖'));assert(!/C:[\\/]|\\\\Users\\\\/.test(requirements));
  assert(verification.includes('22:12:13–22:12:29'));assert(verification.includes('没有触发旧版恢复'));assert(windows.includes('0.5.4来源修复'));assert(windows.includes('0.5.1阶段已实现的路径（历史）'));assert(windows.includes('完整依赖本地代际路线'));
  assert(detail.includes('第二台设备'));assert(detail.includes('.NET Framework 4.x'));assert(!detail.includes('真实用户升级和新界面浏览器交互尚未验收'));

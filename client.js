@@ -1275,13 +1275,14 @@ window.__ModuleLoader__.load({
     };
     // One short sentence per row: the main list answers "can this be updated?" without
     // requiring the reader to parse the full evidence block.
-    const restartUpdateCandidate = item => item?.canUpdate === false && !!string(item?.version) && !!string(item?.latestVersion)
-      && item.restartUpdate?.from === item.version && item.restartUpdate?.to === item.latestVersion;
+    // No lane schedules a second update for the next start: a structural archive is
+    // installed over the running one, and anything the Host defers is finished by the
+    // restart handoff (`snapshot.restart`).
+    const restartUpdateCandidate = () => false;
     const restartUpdateStatus = value => value && ['queued', 'running', 'finished', 'unknown'].includes(value.phase)
       && (value.phase === 'unknown' || ['id', 'name', 'from', 'to'].every(key => !!string(value[key]))) ? value : null;
     const waitingRestartUpdate = status => ['queued', 'running', 'unknown'].includes(status?.phase) || ['restart-required', 'unknown'].includes(status?.outcome);
-    const isRestartJob = snapshot => snapshot?.busy?.package === '(restart)'
-      || !!snapshot?.busy?.id && snapshot.busy.id === snapshot.unionRestart?.id;
+    const isRestartJob = snapshot => snapshot?.busy?.package === '(restart)';
     const quickStatus = item => {
       if (item?.restartPhase === 'queued') return 'restart-update-queued';
       if (item?.restartPhase === 'running') return 'restart-update-running';
@@ -1352,7 +1353,7 @@ window.__ModuleLoader__.load({
     };
     const informationWarnings = item => array(item?.infoWarnings).filter(value => typeof value === 'string').slice(0, 12);
     const highImpactWarning = item => item?.highImpact === true || array(item?.reasons).includes('high-impact');
-    const installedSourceLabel = item => item?.runtimePackaging==='union-dependency-generation' ? 'unionGenerationSource' : item?.doctorArchive === true ? 'archiveSourceIdentity' : 'source.' + string(item?.sourceKind);
+    const installedSourceLabel = item => item?.doctorArchive === true ? 'archiveSourceIdentity' : 'source.' + string(item?.sourceKind);
     // DSH's plugins.detail.section subject.pkg omits `source`; when `source` is absent,
     // allow installed third-party profile bundles and let verifiedDetailRecord() verify doctorArchive.
     const detailSubjectCandidate = subject => {
@@ -1865,8 +1866,11 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
       const currentPhase = operation?.phase ?? visibleBusy?.phase;
       const normalBusy = !!snapshot?.externalBusy || !!visibleBusy || !!operationId && !terminalPhase(operation?.phase);
       const selfPending = !!selfState?.attempt && !selfState.result || !!selfState?.warning && !selfState.result;
-      const restartStatus = restartUpdateStatus(snapshot?.unionRestart), restartBusy = waitingRestartUpdate(restartStatus);
-      const busy = normalBusy || selfPending || restartBusy;
+      // The queued-restart lane is gone; a deferred Host result is reported through
+      // `snapshot.restart`, which never blocks a new batch on its own.
+      const restartStatus = null;
+      const restartBusy = false;
+      const busy = normalBusy || selfPending;
       const restartId = restartStatus?.id, restartPhase = restartStatus?.phase, restartOutcome = restartStatus?.outcome;
       useEffect(() => {
         const running = restartPhase === 'running';

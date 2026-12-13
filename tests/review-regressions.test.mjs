@@ -8,16 +8,39 @@ import { archiveKey } from '../lib/source.js';
 import { serviceFixture } from './helpers/service-fixture.mjs';
 import { PUBLIC_REGISTRY } from '../lib/source.js';
 
+test('a verified local-archive lineage answers the source lookup without a version query', async t => {
+    const f = await serviceFixture(t, { names: ['owned-plugin'] });
+    const [bundle] = f.bundles;
+    // The real shape of a legacy derived generation: installed from a local archive, which
+    // the official manager answers `not-updatable` for. Only the recorded lineage knows
+    // that this exact version came from public npm.
+    const staged = await f.stager.stage(bundle.name, bundle.version);
+    const published = f.stager.reference(staged);
+    bundle.source = 'file:' + staged.archivePath;
+    let queries = 0;
+    f.manager.listVersions = async () => { queries += 1; return { status: 'refused', problem: 'not-updatable' }; };
+    f.service.identities.installed.set(bundle.name, { ...published, runtimeGeneration: { kind: 'wsl-structural-v1', generation: 'g/legacy' } });
+    assert.equal(f.service.lineageOf(bundle)?.archiveKey, published.archiveKey, 'lineage matches by version and installed archive key');
+    assert.equal(f.service.isLegacyGeneration(f.service.identities.get(bundle.name)), true);
+
+    assert.equal(await f.service.sourceFor(bundle.name), PUBLIC_REGISTRY, 'a legacy record still names the public origin');
+    assert.equal(queries, 0, 'no official version query is needed for a verified record');
+
+    // The same holds for a current published-archive record, which is reopened as evidence.
+    f.service.identities.installed.set(bundle.name, published);
+    assert.equal(await f.service.sourceFor(bundle.name), PUBLIC_REGISTRY);
+    assert.equal(queries, 0);
+});
+
 test('a legacy derived-generation record is re-staged from the published archive instead of reopened', async t => {
     const f = await serviceFixture(t, { names: ['owned-plugin'] });
     const [bundle] = f.bundles;
+    const staged = await f.stager.stage(bundle.name, bundle.version);
+    const published = f.stager.reference(staged);
     // A record written by a build that stored a rewritten generation: it has a
     // runtimeGeneration and no matching bytes on disk any more.
-    const legacy = { name: bundle.name, version: bundle.version, origin: PUBLIC_REGISTRY,
-        archiveKey: 'aaaaaaaa-legacy/package.tgz', sha256: 'a'.repeat(64), originalSha256: 'b'.repeat(64),
-        integrity: 'sha512-' + 'A'.repeat(86) + '==', manifest: { name: bundle.name, version: bundle.version },
-        rows: [], overrides: [], runtimeGeneration: { kind: 'wsl-structural-v1', generation: 'g/legacy' } };
-    f.service.identities.installed.set(bundle.name, legacy);
+    const legacy = { ...published, sha256: 'a'.repeat(64), originalSha256: 'b'.repeat(64), integrity: 'sha512-' + 'A'.repeat(86) + '==',
+        runtimeGeneration: { kind: 'wsl-structural-v1', generation: 'g/legacy' } };
     assert.equal(f.service.isLegacyGeneration(legacy), true);
 
     // `openArchive` must not touch the vanished derived bytes; it re-stages the published one.
@@ -26,9 +49,7 @@ test('a legacy derived-generation record is re-staged from the published archive
     assert.equal(opened.originalSha256, opened.originalSha256.toLowerCase());
     assert.match(opened.originalSha256, /^[0-9a-f]{64}$/);
     assert.notEqual(opened.archivePath, undefined);
-
-    // The source lookup that previously threw `source-identity-unverified` now resolves.
-    assert.equal(await f.service.sourceFor(bundle.name), PUBLIC_REGISTRY);
+    assert.equal(opened.originalSha256, published.originalSha256, 'the published archive is what gets staged');
 });
 
 test('a structural bundle is restored by installing over it, never by removing it first', async t => {

@@ -57,6 +57,7 @@ test('a pending handoff round-trips, is bounded and ignores a corrupt record', a
         await writePendingRestart(root, record({ attempts: 9 }));
         const pending = await readPendingRestart(root);
         assert.equal(pending.name, 'dsh-union-search');
+        assert.equal(pending.structural, false, 'a record without the field is an ordinary replacement');
         assert.equal(pending.attempts, RESTART_MAX_ATTEMPTS, 'attempts never exceed the bound');
         assert.deepEqual(pending.rows, [{ id: 'web-search-free', name: 'dsh-union-search' }]);
         await writeFile(pendingRestartPath(root), '{"schema":99}');
@@ -94,6 +95,18 @@ test('a target that fails verification is rolled back to the staged previous arc
         assert.deepEqual(calls[1], ['install', join(root, 'previous.tgz'), '0.10.25']);
         assert.equal(await readPendingRestart(root), null);
         assert.equal((await readRestartResult(root)).outcome, 'rolled-back');
+    } finally { await cleanup(); }
+});
+
+test('a structural bundle is rolled back by installing over it, never by removing it first', async () => {
+    const { root, service, calls, cleanup } = await fixture({ verified: false });
+    try {
+        await writePendingRestart(root, record({ structural: true }));
+        assert.equal((await readPendingRestart(root)).structural, true, 'the handoff keeps the lane it was written from');
+        const result = await resumePendingRestart(service);
+        assert.equal(result.outcome, 'rolled-back');
+        assert.deepEqual(calls[0], ['install', join(root, 'previous.tgz'), '0.10.25']);
+        assert(!calls.some(call => call[0] === 'remove'), 'its suppressed base providers must stay selected during the rollback');
     } finally { await cleanup(); }
 });
 

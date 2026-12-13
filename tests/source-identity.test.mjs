@@ -42,14 +42,20 @@ test('persisted policy metadata and source integrity are rechecked against archi
     await assert.rejects(() => stager.reopen({ ...reference, rows: [{ id: 'other', name: 'sample-plugin' }] }), /metadata-changed/);
     await writeFile(staged.sourceArchivePath, 'corrupt'); await assert.rejects(() => stager.reopen(reference), /integrity/);
 });
-test('interrupted prepared update offers only exact archived recovery after restart', async t => {
+test('an interrupted prepared update is unknown after restart and offers no recovery', async t => {
     const { service, bundles } = await serviceFixture(t); const plan = await service.prepareBatch([{ name: 'sample-plugin', version: '1.1.0' }]);
     const item = service.tickets.get(plan.ticket).plan.items[0];
     await service.identities.prepare({ id: 'crash-recovery', failedBatchId: 'crashed-batch', name: item.name, from: item.from, to: item.to, enabled: item.enabled,
         previous: item.previousReference, next: item.nextReference, status: 'prepared', expectedFingerprint: item.fingerprint });
     bundles[0].installed = false; await service.initialize();
     assert.equal(service.recoveryFor(item.name).status, 'unknown');
-    assert.equal((await service.list()).bundles.find(b => b.name === item.name).canRestore, true);
+    // The batch was interrupted before the Host was called, but the installed state moved:
+    // nothing proves which version is on disk, so neither an update nor a restore is offered.
+    const listed = (await service.list()).bundles.find(b => b.name === item.name);
+    assert.equal(listed.canRestore, false);
+    assert.equal(listed.restoreVersion, null);
+    assert(listed.reasons.includes('update-outcome-unknown'));
+    await assert.rejects(() => service.prepareRestore(item.name), /cannot authorize recovery/);
 });
 test('changed installed bytes are recorded as a warning, not a permanent refusal', async t => {
     const { service, root, calls } = await serviceFixture(t);

@@ -98,6 +98,26 @@ test('a ./ relative row is resolved against the patch that declares it', () => {
     assert.throws(() => guardArchive(manifest, { patches: [patch], names: namesOf([['package/row.js', 'x']]) }), /missing-bundle-module/);
     assert.equal(guardArchive(manifest, { patches: [patch], names: namesOf([['package/patches/row.js', 'x']]) }).modules[0].owner, 'package');
     assert.throws(() => guardArchive(manifest, { patches: [{ file: 'package/p.yml', text: '- insert:\n    - id: up\n      name: ../../escape.js\n' }], names: namesOf([]) }), /missing-bundle-module/);
+    // `..` steps up inside the package, never out of it and never into the same directory.
+    const nested = { file: 'package/patches/extra.yml', text: '- insert:\n    - id: sibling\n      name: ../sibling.js\n' };
+    assert.equal(guardArchive(manifest, { patches: [nested], names: namesOf([['package/sibling.js', 'x']]) }).modules[0].owner, 'package');
+    assert.throws(() => guardArchive(manifest, { patches: [nested], names: namesOf([['package/patches/sibling.js', 'x']]) }), /missing-bundle-module/);
+    assert.throws(() => guardArchive(manifest, { patches: [{ file: 'package/patches/extra.yml', text: '- insert:\n    - id: out\n      name: ../../../outside.js\n' }], names: namesOf([['package/outside.js', 'x']]) }), /missing-bundle-module/);
+});
+
+test('a declared patch file with nothing to declare does not condemn the package', () => {
+    const manifest = { name: 'sample', version: '1.0.0', exports: { './lib/feature.js': './lib/feature.js' }, dsh: { bundle: { patch: ['cordis.patch.yml', 'overrides.patch.yml', 'empty.patch.yml'] } } };
+    const names = namesOf([['package/lib/feature.js', 'export {}']]);
+    const guarded = guardArchive(manifest, { patches: [
+        { file: 'package/cordis.patch.yml', text: '- insert:\n    - id: sample-feature\n      name: sample/lib/feature.js\n' },
+        { file: 'package/overrides.patch.yml', text: '- id: sandbox\n  disabled: true\n' },
+        { file: 'package/empty.patch.yml', text: '[]\n' },
+    ], names });
+    assert.equal(guarded.structural, true);
+    assert.deepEqual(guarded.overrides, [{ id: 'sandbox', disabled: true }]);
+    assert.deepEqual(guarded.rows, [{ id: 'sample-feature', name: 'sample/lib/feature.js' }]);
+    // The package as a whole must still declare something.
+    assert.throws(() => guardArchive(manifest, { patches: [{ file: 'package/empty.patch.yml', text: '[]\n' }], names }), /empty-plugin-bundle/);
 });
 
 test('staging keeps structural archives byte-identical and records the guard evidence', async t => {
@@ -143,7 +163,10 @@ test('a structural update installs over the target and restores by installing th
         fingerprint: () => 'fp',
         snapshot: async () => ({ bundles: [{ name: 'sample', version: '1.0.0' }] }),
         hostStep: async (_item, work) => work(),
-        verifyInstalled: async (_item, _reference, result) => result,
+        verifyInstalled: async (target, reference, result) => {
+            target.verification = { package: { status: 'verified' }, forArchive: reference.archiveKey };
+            return result;
+        },
         completeResult: async result => result,
         recordRestartHandoff: async () => { calls.push('handoff'); },
         manager: {
@@ -165,7 +188,8 @@ test('a structural update installs over the target and restores by installing th
     assert.equal(await performStructuralUpdate(service, job, item, next, previous), true);
     assert.deepEqual(calls, ['install:2.0.0', 'install:1.0.0'], 'a known rejection is undone by installing the exact previous archive');
     assert.equal(item.restore.application, 'applied');
-    assert.equal(item.restoreVerification, undefined, 'the restore verification lives on the restore, not the target');
+    assert.equal(item.restoreVerification.forArchive, 'p/package.tgz', 'the restore keeps the evidence for the archive it installed');
+    assert.equal(item.verification.forArchive, 'n/package.tgz', 'the target evidence is not overwritten by the restore');
 });
 
 test('an unknown structural result is never overwritten and a restart handoff is not rolled back', async () => {

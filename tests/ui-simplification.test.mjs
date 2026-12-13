@@ -42,7 +42,8 @@ test('a row states its own short status and keeps evidence behind one disclosure
 test('the confirmation keeps only the task policy, safety notes and the two actions', () => {
     const dialog = section('    function ConfirmDialog(', '    class PanelBoundary');
     assert(!dialog.includes('setAck('), 'no generic "I reviewed the versions" checkbox');
-    assert(!dialog.includes("type: 'checkbox'"), 'no extra consent checkboxes remain');
+    assert.equal(dialog.match(/type:\s*'checkbox'/g)?.length ?? 0, 1, 'only the explicit incompatible-version risk exemption confirmation uses a checkbox');
+    assert(dialog.includes("'data-testid': 'pud-confirm-incompatible-checkbox'"), 'the sole dialog checkbox belongs to incompatible-version risk confirmation');
     assert(!dialog.includes("t('confirmSafety')"), 'the long safety paragraph is not repeated in every dialog');
     assert(!dialog.includes("h('dt', null, t('taskPolicy'))"), 'the task policy is chosen in its own fieldset, not repeated as a definition');
     assert(dialog.includes("useState('wait-for-idle')"), 'waiting for idle stays the default');

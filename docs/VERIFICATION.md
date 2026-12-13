@@ -1,5 +1,19 @@
 # 验证记录与支持边界
 
+## v0.7.0：三条精简车道、通用版本豁免与秒级扫描
+
+- 删除 Union 依赖隔离重打包（`union-*` 8 个模块、`dependency-closure`、`dependency-generation-policy`）与 WSL 代际重打包（`generation`、`wsl-proof`、`wsl-policy`、`wsl-lane`、`wsl-outcome`、`running-generation`），共 16 个模块；`service.js`、HTTP 路由、`restart-lane.js` 与身份存储同步移除对应分支，并清理面板中已下线的「退出后更新」界面代码，收口为「普通 npm / 结构型 / 自更新」三条车道。
+- 安装前只保留四条不变量：公开来源（npm／npmmirror／固定提交）、包名+版本+SRI/SHA-256、归档安全解包、patch 可解析且不改动恢复控制面（`plugin-manager`、`plugin-update-doctor`）；本包点名的行必须解析到包内真实文件。抑制哪些基础行、新增多少行、`bin`、依赖与 peer 范围一律只记录不拒绝。
+- 结构型插件（patch 含 `override`）改为直接覆盖安装**未修改的公开原包**，不再先卸载，也不再生成 `g/<hash>` 目录；普通与结构型 npm 插件升级与退回均优先走官方 `registry-spec` 保留 npm 来源，仅在网络/npm 退回未能把精确旧版装上磁盘时降级用本地已核验旧版原包 `.tgz` 覆盖兜底。面板新增「退回上一版本」入口与不撤销数据的风险确认。
+- 新增两层通用版本豁免：自动尊重当前 profile 已有官方豁免；对 `no-compatible-version` 候选提供单插件「风险升级」入口（不进入批量勾选），须在独立弹窗中显式勾选风险确认后通过官方 `pluginManager.setVersionExemption` 授予单次精确版本豁免，明确失败且目标未装入磁盘时自动撤销新增豁免。
+- 扫描提速：查询源为受认可公开源时直接并发单次 HTTP GET 拉取 packument（吃本地代理、0 个 `pnpm view` 子进程），移除扫描期双包下载与逐字节比对，整包安全守卫收口到准备阶段并行下载。真实网络三插件全扫：`registry.npmmirror.com` 约 151 ms、`registry.npmjs.org` 约 1,565 ms。
+- 隔离真宿主实测（本机 DSH `0.3.0-rc.1` / Electron `44.11.5` / `hmr: true`，独立临时 `DSH_HOME`）：
+  - `dsh-trust-check` `0.2.6 → 0.2.8 → 0.2.6` 全程 `applied`，保留 npm 来源；
+  - `dsh-plugin-wsl-env` 原版 `0.31.0 → 0.35.1 → 0.31.0` 全程 `applied`（18/18 与 16/16 行活跃），未触发重复注册竞态，保留 npm 来源；
+  - `dsh-union-search` 两阶段跨进程实测：`0.41.2 → 0.41.4` 显式风险豁免升级 `applied`（1/1 活跃、保留 npm 来源），重启进程后一键退回 `0.41.2` `applied`（1/1 活跃、保留 npm 来源）。
+- 全量回归（Node 24.21.0、并发 2）**471 项：470 通过、1 项未通过**；未通过仍是历史中同一个 Windows Restart Manager 用例（启动会话返回代码 29）。新增 `tests/archive-guard.test.mjs`、`tests/registry-fallback.test.mjs`、`tests/rollback.test.mjs`、`tests/incompatible-exemption.test.mjs` 等多组回归覆盖。
+- 限制（诚实记录）：旧版更新器遗留的本地派生代际（含 `g/<hash>` 目录）仍需通过官方管理器重装一次 npm 原版后再走在线更新；**尚未在真实 Desktop 面板上**完成浏览器人工点击与视觉验收（面板渲染与交互由组件树、路由及隔离真宿主接口测试覆盖）。
+
 ## 开发分支：隔离插件退出后更新与归档维护
 
 - 在线更新现在会利用已核验的正常退出：观察记录绑定精确的已安装归档及证据哈希；只有启动时确认前一个 Desktop 和 Host 均不再运行，且安装身份未变，才在正常在线更新中精简旧代。首次没有记录时只建立观察；同进程热重载、仅 Host 重启、可疑或丢失的记录不放行。替换前再次核验并消耗本次资格，仍保留当前运行代和回退资源。

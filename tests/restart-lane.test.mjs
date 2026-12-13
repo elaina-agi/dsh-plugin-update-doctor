@@ -28,11 +28,11 @@ async function fixture({ verified = true, rollback = { application: 'applied', s
         snapshot: async () => ({ bundles: [bundle], rows: [{ patchId: 'web-search-free', moduleName: 'dsh-union-search', enabled: true, fiberPhase: 'active' }] }),
         resolvePackage: async () => join(root, 'package'),
         expectedHostState: () => ({ verified: true, status: 'active', activeRows: 1, totalRows: 1 }),
-        verifyRunningGeneration: async (_directory, ref) => verified || ref?.version === '0.10.25',
-        unionStager: {
-            root, verifyInstalledArchive: async ref => { if (!verified && ref?.version === '0.11.0') throw Error('owned bytes differ'); }, reopen,
+        stager: {
+            root,
+            verifyInstalledArchive: async ref => { if (!verified && ref?.version === '0.11.0') throw Error('owned bytes differ'); },
+            reopen,
         },
-        stager: { verifyInstalledArchive: async () => {}, reopen },
         manager: {
             removeBundle: async () => { calls.push(['remove']); bundle = { ...bundle, installed: false }; return { application: 'applied', changed: true }; },
             installBundle: async (path, options) => {
@@ -47,7 +47,7 @@ async function fixture({ verified = true, rollback = { application: 'applied', s
     return { root, service, calls, cleanup };
 }
 
-const record = (overrides = {}) => ({ name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'union-generation',
+const record = (overrides = {}) => ({ name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'archive',
     enabled: true, rows: [{ id: 'web-search-free', name: 'dsh-union-search' }], nextReference: reference('0.11.0'), previousReference: reference('0.10.25'), ...overrides });
 
 test('a pending handoff round-trips, is bounded and ignores a corrupt record', async () => {
@@ -57,6 +57,7 @@ test('a pending handoff round-trips, is bounded and ignores a corrupt record', a
         await writePendingRestart(root, record({ attempts: 9 }));
         const pending = await readPendingRestart(root);
         assert.equal(pending.name, 'dsh-union-search');
+        assert.equal(pending.structural, false, 'a record without the field is an ordinary replacement');
         assert.equal(pending.attempts, RESTART_MAX_ATTEMPTS, 'attempts never exceed the bound');
         assert.deepEqual(pending.rows, [{ id: 'web-search-free', name: 'dsh-union-search' }]);
         await writeFile(pendingRestartPath(root), '{"schema":99}');
@@ -94,6 +95,18 @@ test('a target that fails verification is rolled back to the staged previous arc
         assert.deepEqual(calls[1], ['install', join(root, 'previous.tgz'), '0.10.25']);
         assert.equal(await readPendingRestart(root), null);
         assert.equal((await readRestartResult(root)).outcome, 'rolled-back');
+    } finally { await cleanup(); }
+});
+
+test('a structural bundle is rolled back by installing over it, never by removing it first', async () => {
+    const { root, service, calls, cleanup } = await fixture({ verified: false });
+    try {
+        await writePendingRestart(root, record({ structural: true }));
+        assert.equal((await readPendingRestart(root)).structural, true, 'the handoff keeps the lane it was written from');
+        const result = await resumePendingRestart(service);
+        assert.equal(result.outcome, 'rolled-back');
+        assert.deepEqual(calls[0], ['install', join(root, 'previous.tgz'), '0.10.25']);
+        assert(!calls.some(call => call[0] === 'remove'), 'its suppressed base providers must stay selected during the rollback');
     } finally { await cleanup(); }
 });
 
@@ -145,5 +158,20 @@ test('the attempt limit stops the loop without touching the profile', async () =
         const stored = await readRestartResult(root);
         assert.equal(stored.outcome, 'unknown');
         assert(String(await readFile(pendingRestartPath(root), 'utf8').catch(() => 'gone')) === 'gone');
+    } finally { await cleanup(); }
+});
+
+test('a pending restore handoff that fails verification stays unknown and does not reinstall the rejected version', async () => {
+    const { root, service, calls, cleanup } = await fixture({ verified: false });
+    try {
+        await writePendingRestart(root, record({ from: '0.11.0', to: '0.10.25', kind: 'restore', structural: true,
+            nextReference: reference('0.10.25'), previousReference: reference('0.11.0') }));
+        const pending = await readPendingRestart(root);
+        assert.equal(pending.kind, 'restore');
+        const result = await resumePendingRestart(service);
+        assert.equal(result.outcome, 'unknown');
+        assert.equal(result.rollback.detail, 'restore-target-unverified');
+        assert.deepEqual(calls, [], 'must not reinstall the rejected version when a restore fails verification');
+        assert.equal(await readPendingRestart(root), null);
     } finally { await cleanup(); }
 });

@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { mkdtemp, mkdir, writeFile, readFile, rm, realpath, lstat, symlink } from 'node:fs/promises';
 import { dirname, basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { SelfUpdatePreflight, inspectSelfArchive, verifySelfRegistryPlan, SELF_UPDATE_PACKAGE, SELF_UPDATE_HELPER_SHA256 } from '../lib/self-update-policy.js';
+import { SelfUpdatePreflight, inspectSelfArchive, installedHelperDigest, verifySelfRegistryPlan, SELF_UPDATE_PACKAGE } from '../lib/self-update-policy.js';
 
 const helper = Buffer.from('owned inert helper fixture; never executed');
 const helperSha256 = createHash('sha256').update(helper).digest('hex');
@@ -63,19 +63,21 @@ async function fixture(t) {
     return { preflight, input, state, root };
 }
 
-test('self-only archive preflight accepts pinned YAML and fixed helper without executing source', () => {
+test('self-only archive preflight accepts pinned YAML and matches the installed helper without hard-coded constants', async () => {
     const inspected = inspectSelfArchive(archive(), options);
     assert.equal(inspected.manifest.name, SELF_UPDATE_PACKAGE); assert.equal(inspected.manifest.dependencies.yaml, '2.9.1'); assert(inspected.files.has('lib/owned.js'));
-    assert.equal(SELF_UPDATE_HELPER_SHA256, '0d3422152918d219c333201e084d7883cea92fbcda6bf3108371e3cf664c0340');
+    // A future installed YAML version is admitted when it matches the declared pinned dependency.
+    const newerYaml = inspectSelfArchive(archive(manifest('0.7.0', '2.10.0')), { ...options, version: '0.7.0', resolvedYamlVersion: '2.10.0' });
+    assert.equal(newerYaml.manifest.dependencies.yaml, '2.10.0');
+    const repoRoot = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+    const liveBytes = await readFile(new URL('../native/win-x64/lock-probe.exe', import.meta.url));
+    assert.equal(await installedHelperDigest(repoRoot), createHash('sha256').update(liveBytes).digest('hex'));
 });
-test('live helper bytes retain the shipped read-only helper digest', async () => {
-    const bytes = await readFile(new URL('../native/win-x64/lock-probe.exe', import.meta.url));
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), SELF_UPDATE_HELPER_SHA256);
-});
-test('previous range is admitted only with the exact currently resolved reviewed YAML version', () => {
+test('previous range is admitted only when resolved YAML satisfies it and next pins the same version', () => {
     const bytes = archive(manifest('0.3.0', '^2.9.0'));
     assert.equal(inspectSelfArchive(bytes, { ...options, role: 'previous', version: '0.3.0' }).manifest.dependencies.yaml, '^2.9.0');
-    assert.throws(() => inspectSelfArchive(bytes, { ...options, role: 'previous', version: '0.3.0', resolvedYamlVersion: '2.9.2' }), hasCode('self-yaml-version-unverified'));
+    assert.throws(() => inspectSelfArchive(bytes, { ...options, role: 'previous', version: '0.3.0', resolvedYamlVersion: '3.0.0' }), hasCode('self-yaml-version-unverified'));
+    assert.throws(() => inspectSelfArchive(archive(manifest('0.3.1', '2.9.1')), { ...options, resolvedYamlVersion: '2.9.2' }), hasCode('self-yaml-version-unverified'));
     assert.throws(() => inspectSelfArchive(archive(manifest('0.3.1', '^2.9.0')), options), hasCode('self-yaml-dependency-unsupported'));
 });
 test('foreign package, wrong version, absent compatibility and incompatible runtime fail closed', () => {
@@ -210,12 +212,33 @@ test('registry runtime manifest mismatch and deprecated versions cannot replace 
     state.metadataAlter = value => ({ ...value, dependencies: { yaml: '99.0.0' } }); await assert.rejects(() => preflight.check(input), hasCode('self-registry-manifest-mismatch'));
     state.metadataAlter = value => ({ ...value, deprecated: 'owned deprecated fixture' }); await assert.rejects(() => preflight.check(input), hasCode('self-version-deprecated'));
 });
-test('next Host peer, engine or client injection graph changes require a different reviewed path', async t => {
+test('compatible Host peer, engine and allowed client injection updates are admitted while helper changes still fail', async t => {
     const { preflight, input, state } = await fixture(t);
-    for (const change of [value => value.peerDependencies['@deepseek-ai/dsh-tools'] = '>=0.2.2-rc.5 <0.3.0', value => value.engines.dsh = '>=0.2.2-rc.5 <0.3.0', value => value.dsh.client.inject.push('@deepseek-ai/dsh-client-locale')]) {
+    for (const change of [
+        value => { value.peerDependencies['@deepseek-ai/dsh-tools'] = '>=0.2.2-rc.5 <0.4.0'; },
+        value => { value.engines.dsh = '>=0.2.2-rc.5 <0.4.0'; },
+        value => { value.dsh.client.inject.push('@deepseek-ai/dsh-client-locale'); },
+    ]) {
         state.nextManifest = manifest(); change(state.nextManifest); state.nextBytes = archive(state.nextManifest);
-        await assert.rejects(() => preflight.check(input), hasCode('self-runtime-graph-changed'));
+        const plan = await preflight.check(input);
+        assert.equal(plan.to, '0.3.1');
     }
+    // Without an explicit helperSha256 option, preflight derives the expected digest from the installed copy.
+    const auto = new SelfUpdatePreflight({ fetcher: preflight.fetcher, compatibility });
+    state.nextManifest = manifest();
+    state.nextBytes = archive(state.nextManifest);
+    assert.equal((await auto.check(input)).to, '0.3.1');
+    state.nextBytes = archive(state.nextManifest, []).slice();
+    // Mutate helper inside next archive: must be rejected against installed helper digest.
+    const tampered = tar([
+        ['package/package.json', JSON.stringify(state.nextManifest)],
+        ['package/cordis.patch.yml', `- insert:\n    - id: plugin-update-doctor\n      name: ${SELF_UPDATE_PACKAGE}\n`],
+        ['package/index.js', "export function apply() {}"], ['package/client.js', '// owned client'],
+        ['package/icon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'], ['package/locale/en.json', '{}'], ['package/locale/zh.json', '{}'],
+        ['package/native/win-x64/lock-probe.exe', Buffer.from('tampered helper bytes')],
+    ]);
+    state.nextBytes = tampered;
+    await assert.rejects(() => auto.check(input), hasCode('self-native-helper-changed'));
 });
 test('revalidation rejects changed prepared target bytes and aborts before fetch for cancellation', async t => {
     const { preflight, input, state } = await fixture(t); const plan = await preflight.check(input);

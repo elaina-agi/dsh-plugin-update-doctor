@@ -167,7 +167,7 @@ test('the installed bundle routes every doctor download through the proxy-aware 
     assert.match(source, /new ProxySettings\(/);
     assert.match(source, /await proxy\.load\(\)/);
     assert.match(source, /createProxyFetch\(\{ settings: proxy \}\)/);
-    assert.equal((source.match(/fetcher:\s*doctorFetch/g) ?? []).length, 4, 'registry stager, union stager, self preflight and GitHub preflight');
+    assert.equal((source.match(/fetcher:\s*doctorFetch/g) ?? []).length, 3, 'registry stager, self preflight and GitHub preflight');
     assert.match(source, /manualContext:[^\n]*\n\s*proxy,/);
     assert(!/undici/.test(source), 'no new download dependency is introduced');
 });

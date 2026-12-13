@@ -57,13 +57,43 @@ test('exception or missing Host update result stays unknown without automatic re
     }
 });
 
-test('legacy Doctor archive source is disclosed and never silently migrated by a normal update',async t=>{
+test('a recorded Doctor archive stays updatable while an unrecorded local source stays blocked',async t=>{
     const f=await serviceFixture(t);const old=await f.stager.stage(name,'1.0.0');
-    Object.assign(f.bundles[0],{source:'file:'+old.archivePath,update:undefined});await f.service.identities.remember(f.stager.reference(old));
-    const scan=await f.service.scan(),row=scan.items[0];assert.equal(row.canUpdate,false);
-    assert(row.reasons.includes('legacy-archive-source-requires-migration'));
+    Object.assign(f.bundles[0],{source:'file:'+old.archivePath,update:undefined});
+    // Without a record this is just a local archive: no evidence that it came from public npm.
+    const blocked=(await f.service.scan()).items[0];
+    assert.equal(blocked.canUpdate,false);assert(blocked.reasons.includes('registry-updates-only'));
     await assert.rejects(()=>f.service.prepareBatch([{name,version:'1.1.0'}]));assert.deepEqual(f.calls,[]);
+    // The recorded identity is the evidence: the exact published archive stays the source of
+    // truth, so the recorded install keeps its update path and its explicit migration path.
+    await f.service.identities.remember(f.stager.reference(old));
+    const scan=await f.service.scan(),row=scan.items[0];
+    assert.equal(row.sourceKind,'registry');assert.equal(row.canUpdate,true);assert.equal(row.canMigrate,true);
+    const plan=await f.service.prepareBatch([{name,version:'1.1.0'}]);
+    assert.equal(plan.items[0].installMode,'archive');
+    assert.equal(plan.items[0].structural,false);
+    assert.deepEqual(f.calls,[],'preparation stages archives; it never changes the profile');
     assert.equal(f.bundles[0].source,'file:'+old.archivePath);
+});
+
+test('a rewritten generation stays blocked with its own reason until it is reinstalled published',async t=>{
+    const f=await serviceFixture(t);const published=await f.stager.stage(name,'1.0.0');
+    Object.assign(f.bundles[0],{source:'file:'+published.archivePath,update:undefined});
+    await f.service.identities.remember(f.stager.reference(published));
+    // The shape an older updater installed: rows load generated files the published package
+    // does not ship, so replacing the directory cannot activate them in this process.
+    const patch=join(f.root,name,'cordis.patch.yml');
+    await writeFile(patch,'- insert:\n    - id: '+name+'-feature\n      name: '+name+'/_g/41cdb6c6adcb/feature\n');
+    const listed=(await f.service.list()).bundles.find(bundle=>bundle.name===name);
+    assert.equal(listed.derivedGeneration,true);
+    assert.equal(listed.structural,false,'rewritten and structural are independent facts');
+    assert.equal(listed.canUpdate,false);assert.equal(listed.canMigrate,false);
+    assert(listed.reasons.includes('legacy-derived-generation-requires-reinstall'));
+    await assert.rejects(()=>f.service.prepareBatch([{name,version:'1.1.0'}]));assert.deepEqual(f.calls,[]);
+    // Reinstalling the published package (official manager) clears the block on the next read.
+    await writeFile(patch,'- insert:\n    - id: '+name+'-feature\n      name: '+name+'\n');
+    const fixed=(await f.service.list()).bundles.find(bundle=>bundle.name===name);
+    assert.equal(fixed.derivedGeneration,false);assert.equal(fixed.canUpdate,true);assert.equal(fixed.canMigrate,true);
 });
 
 test('existing Host fallback is not rewritten or silently promoted to preflight evidence',async t=>{
@@ -92,7 +122,7 @@ test('manual registry recovery missing response stays unknown and cannot be prep
 test('registry recovery identities upgrade schema and old format is read-only compatible',async t=>{
     const f=await serviceFixture(t,{failTarget:true,failRestore:true});await update(f);
     const {readFile}=await import('node:fs/promises');const disk=JSON.parse(await readFile(f.service.identities.path,'utf8'));
-    assert.equal(disk.schemaVersion,2,'old updater schema1 reader must fail closed rather than apply archive recovery');
+    assert.equal(disk.schemaVersion,8,'a reader for an older schema must fail closed rather than apply archive recovery');
     const legacy={schemaVersion:1,installed:[],recoveries:[]};await writeFile(f.service.identities.path,JSON.stringify(legacy));
     const reload=new IdentityStore(f.service.identities.path);await reload.load();assert.equal(reload.warning,null);
     assert.equal(JSON.parse(await readFile(f.service.identities.path,'utf8')).schemaVersion,1,'loading legacy schema does not rewrite it');

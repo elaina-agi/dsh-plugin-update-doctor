@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile, readFile } from 'node:fs/promises';
 import { IdentityStore } from '../lib/identity.js';
 import { scanUpdates } from '../lib/online.js';
+import { PUBLIC_REGISTRY } from '../lib/source.js';
 import { serviceFixture } from './helpers/service-fixture.mjs';
 
 test('private and missing origins remain blocked; fixed public mirror is not relabelled as official', async () => {
@@ -42,19 +43,59 @@ test('persisted policy metadata and source integrity are rechecked against archi
     await assert.rejects(() => stager.reopen({ ...reference, rows: [{ id: 'other', name: 'sample-plugin' }] }), /metadata-changed/);
     await writeFile(staged.sourceArchivePath, 'corrupt'); await assert.rejects(() => stager.reopen(reference), /integrity/);
 });
-test('interrupted prepared update offers only exact archived recovery after restart', async t => {
+test('a rewritten-generation record is read as a legacy published-archive reference', async t => {
+    const f = await serviceFixture(t, { names: ['owned-plugin'] });
+    const staged = await f.stager.stage('owned-plugin', '1.0.0');
+    const published = f.stager.reference(staged);
+    Object.assign(f.bundles[0], { source: 'file:' + staged.archivePath, update: undefined });
+    // The record an older build wrote: a rewritten generation whose bytes no longer exist.
+    await writeFile(f.service.identities.path, JSON.stringify({ schemaVersion: 5, installed: [{
+        ...published, sha256: 'a'.repeat(64), originalSha256: 'b'.repeat(64), integrity: 'sha512-' + 'A'.repeat(86) + '==',
+        runtimeGeneration: { kind: 'wsl-structural-v1', generation: 'g/legacy' },
+    }], recoveries: [] }));
+    await f.service.identities.load();
+    assert.equal(f.service.identities.warning, null);
+    const legacy = f.service.identities.get('owned-plugin');
+    assert.equal(legacy.legacy, true, 'the install keeps its published identity');
+    assert.equal(legacy.runtimeGeneration, undefined, 'the vanished generation itself is not kept');
+    assert.equal(f.service.isLegacyGeneration(legacy), true);
+    assert.equal(f.service.lineageOf(f.bundles[0])?.archiveKey, published.archiveKey);
+    assert.equal(await f.service.sourceFor('owned-plugin'), PUBLIC_REGISTRY, 'a verified record answers the origin without a version query');
+    const row = (await f.service.list()).bundles.find(bundle => bundle.name === 'owned-plugin');
+    assert.equal(row.sourceKind, 'registry');
+    assert.equal(row.doctorArchive, true);
+    assert.equal(row.canUpdate, true);
+    assert.equal(row.canMigrate, true);
+    // The next write migrates the store to the current shape instead of dropping the record.
+    await f.service.identities.settle('owned-plugin', legacy, null);
+    const disk = JSON.parse(await readFile(f.service.identities.path, 'utf8'));
+    assert.equal(disk.schemaVersion, 8);
+    assert.equal(disk.installed[0].runtimeGeneration, undefined);
+    assert.equal(disk.installed[0].legacy, true);
+});
+test('an interrupted prepared update is unknown after restart and offers no recovery', async t => {
     const { service, bundles } = await serviceFixture(t); const plan = await service.prepareBatch([{ name: 'sample-plugin', version: '1.1.0' }]);
     const item = service.tickets.get(plan.ticket).plan.items[0];
     await service.identities.prepare({ id: 'crash-recovery', failedBatchId: 'crashed-batch', name: item.name, from: item.from, to: item.to, enabled: item.enabled,
         previous: item.previousReference, next: item.nextReference, status: 'prepared', expectedFingerprint: item.fingerprint });
     bundles[0].installed = false; await service.initialize();
     assert.equal(service.recoveryFor(item.name).status, 'unknown');
-    assert.equal((await service.list()).bundles.find(b => b.name === item.name).canRestore, true);
+    // The batch was interrupted before the Host was called, but the installed state moved:
+    // nothing proves which version is on disk, so neither an update nor a restore is offered.
+    const listed = (await service.list()).bundles.find(b => b.name === item.name);
+    assert.equal(listed.canRestore, false);
+    assert.equal(listed.restoreVersion, null);
+    assert(listed.reasons.includes('update-outcome-unknown'));
+    await assert.rejects(() => service.prepareRestore(item.name), /cannot authorize recovery/);
 });
-test('changed installed bytes are recorded as a warning, not a permanent refusal', async t => {
-    const { service, root, calls } = await serviceFixture(t);
+test('changed installed bytes do not block preparation or trigger byte-for-byte comparison before update', async t => {
+    const { service, stager, root, calls } = await serviceFixture(t);
+    let compared = 0;
+    const origVerify = stager.verifyInstalledOriginal.bind(stager);
+    stager.verifyInstalledOriginal = async (...args) => { compared++; return origVerify(...args); };
     await writeFile(root + '/sample-plugin/index.js', 'private implementation');
     const plan = await service.prepareBatch([{ name: 'sample-plugin', version: '1.1.0' }]);
-    assert.match(plan.items[0].installedOriginalWarning ?? '', /installed-original/, 'the rollback archive is the staged one, so a changed tree is evidence rather than a blocker');
+    assert.equal(plan.items[0].to, '1.1.0');
+    assert.equal(compared, 0, 'preparation stages the verified public previous archive instead of reading every installed file');
     assert.deepEqual(calls, [], 'no Host mutation happens before the authenticated confirmation');
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile, readFile } from 'node:fs/promises';
 import { IdentityStore } from '../lib/identity.js';
 import { scanUpdates } from '../lib/online.js';
+import { PUBLIC_REGISTRY } from '../lib/source.js';
 import { serviceFixture } from './helpers/service-fixture.mjs';
 
 test('private and missing origins remain blocked; fixed public mirror is not relabelled as official', async () => {
@@ -41,6 +42,36 @@ test('persisted policy metadata and source integrity are rechecked against archi
     await assert.rejects(() => stager.reopen({ ...reference, manifest: { ...reference.manifest, description: 'invented' } }), /metadata-changed/);
     await assert.rejects(() => stager.reopen({ ...reference, rows: [{ id: 'other', name: 'sample-plugin' }] }), /metadata-changed/);
     await writeFile(staged.sourceArchivePath, 'corrupt'); await assert.rejects(() => stager.reopen(reference), /integrity/);
+});
+test('a rewritten-generation record is read as a legacy published-archive reference', async t => {
+    const f = await serviceFixture(t, { names: ['owned-plugin'] });
+    const staged = await f.stager.stage('owned-plugin', '1.0.0');
+    const published = f.stager.reference(staged);
+    Object.assign(f.bundles[0], { source: 'file:' + staged.archivePath, update: undefined });
+    // The record an older build wrote: a rewritten generation whose bytes no longer exist.
+    await writeFile(f.service.identities.path, JSON.stringify({ schemaVersion: 5, installed: [{
+        ...published, sha256: 'a'.repeat(64), originalSha256: 'b'.repeat(64), integrity: 'sha512-' + 'A'.repeat(86) + '==',
+        runtimeGeneration: { kind: 'wsl-structural-v1', generation: 'g/legacy' },
+    }], recoveries: [] }));
+    await f.service.identities.load();
+    assert.equal(f.service.identities.warning, null);
+    const legacy = f.service.identities.get('owned-plugin');
+    assert.equal(legacy.legacy, true, 'the install keeps its published identity');
+    assert.equal(legacy.runtimeGeneration, undefined, 'the vanished generation itself is not kept');
+    assert.equal(f.service.isLegacyGeneration(legacy), true);
+    assert.equal(f.service.lineageOf(f.bundles[0])?.archiveKey, published.archiveKey);
+    assert.equal(await f.service.sourceFor('owned-plugin'), PUBLIC_REGISTRY, 'a verified record answers the origin without a version query');
+    const row = (await f.service.list()).bundles.find(bundle => bundle.name === 'owned-plugin');
+    assert.equal(row.sourceKind, 'registry');
+    assert.equal(row.doctorArchive, true);
+    assert.equal(row.canUpdate, true);
+    assert.equal(row.canMigrate, true);
+    // The next write migrates the store to the current shape instead of dropping the record.
+    await f.service.identities.settle('owned-plugin', legacy, null);
+    const disk = JSON.parse(await readFile(f.service.identities.path, 'utf8'));
+    assert.equal(disk.schemaVersion, 7);
+    assert.equal(disk.installed[0].runtimeGeneration, undefined);
+    assert.equal(disk.installed[0].legacy, true);
 });
 test('an interrupted prepared update is unknown after restart and offers no recovery', async t => {
     const { service, bundles } = await serviceFixture(t); const plan = await service.prepareBatch([{ name: 'sample-plugin', version: '1.1.0' }]);

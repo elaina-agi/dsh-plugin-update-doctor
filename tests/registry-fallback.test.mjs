@@ -111,12 +111,13 @@ test('a verified local fallback records the old identity so the package can migr
     // public origin, so the panel offers the migration back to the npm spec.
     const host = Object.create(DoctorService.prototype);
     Object.assign(host, { identities: { get: () => identity.settled.installed, warning: null }, stager: { root: 'staged' },
-        structural: new Map(), manifests: new Map(), sourceWarnings: new Map(), fingerprint: () => 'fp', recoveryFor: () => undefined });
+        structural: new Map(), derived: new Map(), manifests: new Map(), sourceWarnings: new Map(), fingerprint: () => 'fp', recoveryFor: () => undefined });
     const installed = current();
     assert.equal(installed.version, '1.0.0');
     assert.equal(host.lineageOf(installed)?.archiveKey, 'p/package.tgz');
     const summary = host.summary(installed, []);
     assert.equal(summary.sourceKind, 'registry');
     assert.equal(summary.canMigrate, true);
-    assert(summary.reasons.includes('legacy-archive-source-requires-migration'));
+    assert.equal(summary.canUpdate, true, 'the recorded published archive keeps its update path');
+    assert.deepEqual(summary.reasons, []);
 });

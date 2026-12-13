@@ -24,6 +24,11 @@ export async function serviceFixture(t, { names = ['sample-plugin'], failTarget 
     for (const bundle of bundles) { await mkdir(join(root, bundle.name)); await writeFile(join(root, bundle.name, 'package.json'), JSON.stringify({ name: bundle.name, version: bundle.version, dsh: { bundle: { patch: 'cordis.patch.yml' } } })); }
     const stager = new RegistryStager(join(root, 'cache', 'dsh-plugin-update-doctor', 'test', 'staged'), { fetcher: async url => {
         const parsed = new URL(url), segments = parsed.pathname.split('/').filter(Boolean), name = decodeURIComponent(segments[0]);
+        // The stager's own version query reads the packument; the manager path never asks for it.
+        if (segments.length === 1 && !parsed.pathname.endsWith('.tgz')) {
+            const entry = value => ({ name, version: value, type: 'module', exports: { '.': './index.js' }, dsh: { bundle: { patch: 'cordis.patch.yml' } } });
+            return Response.json({ name, versions: Object.fromEntries(['1.0.0', '1.1.0'].map(value => [value, entry(value)])) });
+        }
         const version = parsed.pathname.endsWith('.tgz') ? /-(\d+\.\d+\.\d+)\.tgz$/.exec(parsed.pathname)[1] : segments[1];
         const manifest = { name, version, type: 'module', exports: { '.': './index.js' }, dsh: { bundle: { patch: 'cordis.patch.yml' } } };
         const bytes = tar([['package/package.json', JSON.stringify(manifest)], ['package/cordis.patch.yml', '- insert:\n    - id: ' + name + '-feature\n      name: ' + name + '\n' + patchSuffix], ['package/index.js', 'export function apply(){}']]);

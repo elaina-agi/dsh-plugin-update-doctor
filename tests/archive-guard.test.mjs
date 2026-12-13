@@ -6,7 +6,7 @@ import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guardArchive, exportTargetOf, CONTROL_PLANE_ROWS } from '../lib/archive-guard.js';
-import { installedFootprint, isStructural } from '../lib/structural.js';
+import { installedFootprint, isDerivedGeneration, isStructural } from '../lib/structural.js';
 import { RegistryStager } from '../lib/staging.js';
 import { performStructuralUpdate } from '../lib/structural-lane.js';
 
@@ -147,6 +147,18 @@ test('the installed footprint decides the route, from the installed patch files'
     await writeFile(join(dir, 'cordis.patch.yml'), '- id: subprocess\n  disabled: true\n- insert:\n    - id: sample-feature\n      name: sample/feature\n');
     assert.equal(isStructural(await installedFootprint(dir, manifest)), true);
     assert.equal(await installedFootprint(join(dir, 'missing'), manifest), null);
+});
+
+test('a rewritten generation is recognised from the installed patch, not from a stored record', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-guard-derived-')); t.after(() => rm(dir, { recursive: true, force: true }));
+    const manifest = manifestOf('0.31.0');
+    // The shape an older updater wrote: each row names a generated subdirectory.
+    await writeFile(join(dir, 'cordis.patch.yml'), '- insert:\n    - id: sample-feature\n      name: sample/_g/41cdb6c6adcb/feature\n');
+    assert.equal(isDerivedGeneration(await installedFootprint(dir, manifest)), true);
+    assert.equal(isStructural(await installedFootprint(dir, manifest)), false, 'rewritten and structural are independent facts');
+    await writeFile(join(dir, 'cordis.patch.yml'), '- insert:\n    - id: sample-feature\n      name: sample/feature\n');
+    assert.equal(isDerivedGeneration(await installedFootprint(dir, manifest)), false);
+    assert.equal(isDerivedGeneration(null), false);
 });
 
 test('a structural update installs over the target and restores by installing the old archive', async () => {

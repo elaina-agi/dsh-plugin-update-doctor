@@ -17,17 +17,26 @@ function replaceCandidate(f, changes) {
         : original(url, options);
 }
 
-test('ordinary scan requires full read-only archive evidence and creates no stages or tickets', async t => {
+test('ordinary scan is lightweight: discovers updates without downloading tarballs, comparing bytes, or creating stages', async t => {
     const f = await serviceFixture(t), before = await readdir(f.stager.root);
+    let inspected = 0, staged = 0, compared = 0;
+    const origInspect = f.stager.inspectPackage.bind(f.stager);
+    const origStage = f.stager.stage.bind(f.stager);
+    const origVerify = f.stager.verifyInstalledOriginal.bind(f.stager);
+    f.stager.inspectPackage = async (...args) => { inspected++; return origInspect(...args); };
+    f.stager.stage = async (...args) => { staged++; return origStage(...args); };
+    f.stager.verifyInstalledOriginal = async (...args) => { compared++; return origVerify(...args); };
     const scan = await f.service.scan(), item = scan.items[0];
     assert.equal(item.versionStatus, 'available'); assert.equal(item.canUpdate, true);
-    assert.equal(item.packagePreflight.status, 'passed'); assert.match(item.packagePreflight.digest, /^[a-f0-9]{64}$/);
+    assert.equal(inspected, 0, 'scan must not inspect tarballs');
+    assert.equal(staged, 0, 'scan must not stage tarballs');
+    assert.equal(compared, 0, 'scan must not compare installed files byte-by-byte');
     assert.deepEqual(await readdir(f.stager.root), before);
     assert.equal(f.service.tickets.size, 0); assert.deepEqual(f.calls, []);
     assert(!JSON.stringify(scan).includes('sourceBytes')); assert(!JSON.stringify(scan).includes('sourceArchivePath'));
 });
 
-test('archive network failure preserves discovered version but blocks update before confirmation', async t => {
+test('archive network failure during preparation stays retryable and blocks confirmation without leaking secrets', async t => {
     const f = await serviceFixture(t), original = f.stager.fetcher;
     f.stager.fetcher = async (url, options) => {
         if (String(url).includes('1.1.0') && String(url).endsWith('.tgz')) throw new TypeError('fetch failed', { cause: Error('private token=secret') });
@@ -35,12 +44,14 @@ test('archive network failure preserves discovered version but blocks update bef
     };
     const scan = await f.service.scan(), item = scan.items[0];
     assert.equal(item.versionStatus, 'available'); assert.equal(item.latestVersion, '1.1.0');
-    assert.equal(item.canUpdate, false); assert.equal(item.updateStatus, 'blocked');
-    // A transport drop behind the verified public source is retryable, not a policy refusal.
-    assert(item.reasons.includes('preflight-network-failed')); assert.equal(item.packagePreflight.phase, 'archive');
-    assert.equal(item.packagePreflight.causeKind, 'network'); assert.equal(item.preflightError?.retryable, true);
-    assert(!JSON.stringify(scan).includes('secret'));
-    await assert.rejects(() => f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]), error => error.code === 'preflight-network-failed');
+    assert.equal(item.canUpdate, true);
+    await assert.rejects(() => f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]), error => {
+        assert.equal(error.code, 'preflight-network-failed');
+        assert.equal(error.preflight?.phase, 'archive');
+        assert.equal(error.preflight?.causeKind, 'network');
+        assert(!JSON.stringify(error).includes('secret'));
+        return true;
+    });
     assert.equal(f.service.tickets.size, 0); assert.deepEqual(f.calls, []);
 });
 
@@ -66,11 +77,9 @@ test('dependency and Host peer changes are admitted and verified after installat
     replaceCandidate(f, { dependencies: { 'owned-unused-library': '1.0.0' } });
     const dependency = (await f.service.scan()).items[0];
     assert.equal(dependency.versionStatus, 'available'); assert.equal(dependency.canUpdate, true);
-    assert.equal(dependency.packagePreflight.status, 'passed');
-    assert.equal(dependency.packagePreflight.dependencyDeclaration, 'changed');
     replaceCandidate(f, { peerDependencies: { '@deepseek-ai/dsh-tools': '>=0.2.2-rc.3 <0.3.0' } });
     const peers = (await f.service.scan()).items[0];
-    assert.equal(peers.canUpdate, true); assert.equal(peers.packagePreflight.status, 'passed');
+    assert.equal(peers.canUpdate, true);
     const plan = await f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]);
     assert.equal(plan.items[0].to, '1.1.0');
     assert.deepEqual(f.calls, [], 'no Host mutation happens before the authenticated confirmation');
@@ -81,25 +90,26 @@ test('a declared runtime dependency is admitted and left to the install and roll
     replaceCandidate(f, { dependencies: { 'node-pty': '1.0.0' } });
     const item = (await f.service.scan()).items[0];
     assert.equal(item.canUpdate, true, JSON.stringify(item.reasons));
-    assert.equal(item.packagePreflight.status, 'passed');
+    const plan = await f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]);
+    assert.equal(plan.items[0].to, '1.1.0');
     assert.deepEqual(f.calls, []);
 });
 
-test('missing preflight capability cannot be shown as available for update', async t => {
-    const f = await serviceFixture(t); f.stager.inspectPackage = undefined;
+test('missing staging capability cannot be shown as available for update', async t => {
+    const f = await serviceFixture(t); f.stager.stage = undefined;
     const item = (await f.service.scan()).items[0];
     assert.equal(item.versionStatus, 'available'); assert.equal(item.canUpdate, false);
     assert(item.reasons.includes('package-preflight-unavailable')); assert.deepEqual(f.calls, []);
 });
 
-test('preparing a selection never preflights unselected packages', async t => {
+test('preparing a selection never stages unselected packages', async t => {
     const f = await serviceFixture(t, { names: ['selected-plugin', 'other-plugin'] });
-    const inspect = f.stager.inspectPackage.bind(f.stager);
-    const inspected = [];
-    f.stager.inspectPackage = async (name, ...args) => { inspected.push(name); return inspect(name, ...args); };
+    const stage = f.stager.stage.bind(f.stager);
+    const staged = [];
+    f.stager.stage = async (name, ...args) => { staged.push(name); return stage(name, ...args); };
     const plan = await f.service.prepareBatch([{ name: 'selected-plugin', version: '1.1.0' }]);
     assert.equal(plan.items.length, 1);
-    assert.deepEqual(inspected, ['selected-plugin', 'selected-plugin']);
+    assert.deepEqual(staged, ['selected-plugin', 'selected-plugin']);
     assert.deepEqual(f.calls, []);
 });
 
@@ -110,19 +120,19 @@ test('host without the official update API cannot offer an ordinary update', asy
     assert(item.reasons.includes('registry-handoff-unavailable'));
 });
 
-test('external source changes during read-only preflight invalidate candidate evidence', async t => {
-    const f = await serviceFixture(t), original = f.stager.inspectPackage.bind(f.stager);
+test('external source changes during preparation invalidate the batch plan', async t => {
+    const f = await serviceFixture(t), original = f.stager.stage.bind(f.stager);
     let once = false;
-    f.stager.inspectPackage = async (...args) => {
+    f.stager.stage = async (...args) => {
         const result = await original(...args);
         if (!once) { once = true; f.bundles[0].source = f.bundles[0].name + '@^1.0.0'; }
         return result;
     };
-    const item = (await f.service.scan()).items[0];
-    assert.equal(item.canUpdate, false); assert(item.reasons.includes('state-changed')); assert.deepEqual(f.calls, []);
+    await assert.rejects(() => f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]), error => error.code === 'state-changed');
+    assert.deepEqual(f.calls, []);
 });
 
-test('a target that adds a core Host override is refused before selection', async t => {
+test('a target that adds a core Host override is recorded on the plan, not refused', async t => {
     const f = await serviceFixture(t), name = f.bundles[0].name, version = '1.1.0';
     const original = f.stager.fetcher;
     const manifest = { name, version, type: 'module', exports: { '.': './index.js' }, dsh: { bundle: { patch: 'cordis.patch.yml' } } };
@@ -132,35 +142,27 @@ test('a target that adds a core Host override is refused before selection', asyn
     f.stager.fetcher = async (url, options) => String(url).includes(version)
         ? String(url).endsWith('.tgz') ? new Response(bytes) : Response.json({ ...manifest, dist: { tarball, integrity: integrity(bytes) } })
         : original(url, options);
-    const scan = await f.service.scan(), item = scan.items[0];
-    assert.equal(item.canUpdate, true, JSON.stringify(item.reasons));
-    assert.equal(item.packagePreflight.coreWiring, true, 'the new core wiring is recorded for the plan');
+    const plan = await f.service.prepareBatch([{ name, version }]);
+    assert.equal(plan.items[0].coreWiring, true, 'the new core wiring is recorded for the plan');
+    assert.equal(plan.items[0].structural, true);
 });
 
-test('a network failure during preflight is retryable rather than a policy refusal', async t => {
-    const f = await serviceFixture(t), original = f.stager.inspectPackage.bind(f.stager);
-    f.stager.inspectPackage = async (name, version, ...rest) => {
+test('a network failure during preparation staging is retryable rather than a policy refusal', async t => {
+    const f = await serviceFixture(t), original = f.stager.stage.bind(f.stager);
+    f.stager.stage = async (name, version, ...rest) => {
         if (version === '1.1.0') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
         return original(name, version, ...rest);
     };
-    const item = (await f.service.scan()).items[0];
-    assert.equal(item.canUpdate, false);
-    assert.equal(item.preflightError?.code, 'preflight-network-failed');
-    assert(item.reasons.includes('preflight-network-failed'));
-    assert.equal(item.packagePreflight.status, 'failed');
-    assert.equal(item.packagePreflight.causeKind, 'network');
+    await assert.rejects(() => f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]),
+        error => error.code === 'preflight-network-failed' && error.preflight?.phase === 'archive' && error.preflight?.causeKind === 'network');
     assert.deepEqual(f.calls, []);
 });
-
 
 test('a registry-installed structural bundle keeps registry-spec while recording structural metadata', async t => {
     const f = await serviceFixture(t, { patchSuffix: '- id: hmr\n  disabled: false\n  config:\n    root: []\n', overrides: ['hmr'] });
     const item = (await f.service.scan()).items[0];
     assert.equal(item.canUpdate, true, JSON.stringify(item.reasons));
-    assert.equal(item.packagePreflight.status, 'passed');
     const plan = await f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]);
-    // Registry installs update and roll back by npm spec first, falling back to the staged
-    // archive only if the registry path fails.
     assert.equal(plan.items[0].installMode, 'registry-spec');
     assert.equal(plan.items[0].structural, true);
     assert.equal(plan.items[0].highImpact, true);
@@ -177,15 +179,11 @@ test('a target that changes an installed core override is recorded, not refused'
     f.stager.fetcher = async (url, options) => String(url).includes(version)
         ? String(url).endsWith('.tgz') ? new Response(bytes) : Response.json({ ...manifest, dist: { tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`, integrity: integrity(bytes) } })
         : original(url, options);
-    const item = (await f.service.scan()).items[0];
-    assert.equal(item.canUpdate, true, JSON.stringify(item.reasons));
-    assert.equal(item.packagePreflight.coreWiring, true);
     const plan = await f.service.prepareBatch([{ name, version }]);
+    assert.equal(plan.items[0].coreWiring, true);
     assert.equal(plan.items[0].to, version);
     assert.deepEqual(f.calls, []);
 });
-
-
 
 test('a version query that fails during preparation is retryable, not a changed selection', async t => {
     const f = await serviceFixture(t);
@@ -209,7 +207,6 @@ test('a dropped archive download during preparation stays a retryable network fa
     assert.deepEqual(f.calls, []);
 });
 
-
 test('a failed version query is surfaced as a retryable row, not a policy refusal', async t => {
     const f = await serviceFixture(t);
     f.manager.listVersions = async () => { throw new TypeError('fetch failed'); };
@@ -219,7 +216,6 @@ test('a failed version query is surfaced as a retryable row, not a policy refusa
     assert.deepEqual(item.preflightError, { code: 'version-query-failed', retryable: true });
     assert(item.reasons.includes('version-query-failed'));
 });
-
 
 test('a metadata query that drops during preparation is retryable, not a source refusal', async t => {
     const f = await serviceFixture(t);
@@ -232,8 +228,7 @@ test('a metadata query that drops during preparation is retryable, not a source 
     assert.deepEqual(f.calls, []);
 });
 
-
-test('a plugin whose installed tree holds native binaries is the one case still refused', async t => {
+test('a plugin whose installed tree holds native binaries is refused before confirmation', async t => {
     const f = await serviceFixture(t), name = f.bundles[0].name;
     const dir = join(f.root, name);
     const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
@@ -241,19 +236,74 @@ test('a plugin whose installed tree holds native binaries is the one case still 
     await mkdir(join(dir, 'node_modules', 'native-dep'), { recursive: true });
     await writeFile(join(dir, 'node_modules', 'native-dep', 'package.json'), JSON.stringify({ name: 'native-dep', version: '1.0.0' }));
     await writeFile(join(dir, 'node_modules', 'native-dep', 'addon.node'), 'owned inert fake native');
-    const item = (await f.service.scan()).items[0];
-    assert.equal(item.canUpdate, false);
-    assert(item.reasons.includes('native-payload-not-hot-replaceable'), JSON.stringify(item.reasons));
+    await assert.rejects(() => f.service.prepareBatch([{ name, version: '1.1.0' }]), error => error.code === 'native-payload-not-hot-replaceable');
     assert.deepEqual(f.calls, []);
 });
 
-test('a target that declares a Host package as a dependency is recorded, not refused', async t => {
+test('a target that declares a Host package as a dependency is recorded on the plan, not refused', async t => {
     const f = await serviceFixture(t);
     replaceCandidate(f, { dependencies: { '@deepseek-ai/dsh-tools': '0.1.7-rc.2' } });
     const item = (await f.service.scan()).items[0];
     assert.equal(item.canUpdate, true, JSON.stringify(item.reasons));
-    assert.deepEqual(item.packagePreflight.hostDependencies, ['@deepseek-ai/dsh-tools']);
     const plan = await f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]);
     assert.deepEqual(plan.items[0].hostDependencies, ['@deepseek-ai/dsh-tools'], 'the plan carries the warning so the failure is explainable');
     assert.deepEqual(f.calls, []);
+});
+
+test('fastRegistryScan queries public npm and npmmirror in one HTTP request without invoking manager.listVersions', async t => {
+    const f = await serviceFixture(t);
+    f.service.fastRegistryScan = true;
+    let hostListCalls = 0;
+    f.manager.listVersions = async () => { hostListCalls++; throw new Error('must not invoke pnpm view in fastRegistryScan'); };
+    const fetchedUrls = [];
+    const origFetcher = f.stager.fetcher;
+    f.stager.fetcher = async (url, opts) => { fetchedUrls.push(String(url)); return origFetcher(url, opts); };
+
+    // Official npm origin
+    const scanNpm = await f.service.scan();
+    assert.equal(hostListCalls, 0);
+    assert.equal(scanNpm.items[0].canUpdate, true);
+    assert.equal(scanNpm.items[0].latestVersion, '1.1.0');
+    assert.equal(scanNpm.items[0].registry, 'https://registry.npmjs.org');
+    assert.deepEqual(fetchedUrls, ['https://registry.npmjs.org/sample-plugin']);
+
+    // Approved public mirror origin
+    fetchedUrls.length = 0;
+    f.state.registry = 'https://registry.npmmirror.com';
+    const scanMirror = await f.service.scan();
+    assert.equal(hostListCalls, 0);
+    assert.equal(scanMirror.items[0].canUpdate, true);
+    assert.equal(scanMirror.items[0].registry, 'https://registry.npmmirror.com');
+    assert.deepEqual(fetchedUrls, ['https://registry.npmmirror.com/sample-plugin']);
+
+    // Mid-flight registry change is detected and blocks update
+    f.state.registry = 'https://registry.npmjs.org';
+    const currentFetcher = f.stager.fetcher;
+    f.stager.fetcher = async (url, opts) => {
+        const resp = await currentFetcher(url, opts);
+        f.state.registry = 'https://registry.npmmirror.com';
+        return resp;
+    };
+    const changed = await f.service.scan();
+    assert.equal(changed.items[0].canUpdate, false);
+    assert(changed.items[0].reasons.includes('registry-origin-changed'));
+});
+
+test('fastRegistryScan falls back for private registries and surfaces HTTP drops as retryable network failures', async t => {
+    const f = await serviceFixture(t);
+    f.service.fastRegistryScan = true;
+    f.state.registry = 'https://private.example.invalid';
+    let hostListCalls = 0;
+    f.manager.listVersions = async () => { hostListCalls++; return { status: 'listed', registry: 'https://private.example.invalid', installed: '1.0.0', versions: [{ version: '1.1.0', bundle: true }], omitted: 0 }; };
+    const priv = await f.service.scan();
+    assert.equal(hostListCalls, 1, 'private origin falls back to official refusal path');
+    assert.equal(priv.items[0].canUpdate, false);
+    assert(priv.items[0].reasons.includes('registry-origin-unsupported'));
+
+    f.state.registry = 'https://registry.npmjs.org';
+    f.stager.fetcher = async () => { throw new TypeError('fetch failed'); };
+    const dropped = await f.service.scan();
+    assert.equal(dropped.items[0].canUpdate, false);
+    assert.equal(dropped.items[0].versionStatus, 'error');
+    assert.deepEqual(dropped.items[0].preflightError, { code: 'version-query-failed', retryable: true });
 });

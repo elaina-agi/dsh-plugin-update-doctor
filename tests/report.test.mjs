@@ -130,15 +130,10 @@ test('the report distinguishes current installed facts from the last complete fu
     const base = Date.parse('2026-01-01T00:00:00.000Z');
     let now = base;
     f.service.now = () => now;
-    const original = f.stager.inspectPackage.bind(f.stager);
-    f.stager.inspectPackage = async (name, version, ...args) => {
-        if (name === ordinary.name && version === '1.1.0') throw Object.assign(Error('owned fixture /var/private/package.js password=hidden'), {
-            code: 'archive-identity-mismatch', path: 'package/private.js', kind: 'changed-file', preflight: { phase: 'archive' },
-        });
-        return original(name, version, ...args);
-    };
     const listVersions = f.manager.listVersions;
-    f.manager.listVersions = async (name, ...args) => name === 'metadata-plugin' ? { status: 'refused', problem: 'network' } : listVersions(name, ...args);
+    f.manager.listVersions = async (name, ...args) => name === 'metadata-plugin' ? { status: 'refused', problem: 'network', reason: 'token=hidden' }
+        : name === ordinary.name ? { status: 'listed', registry: 'https://private.example.invalid/', installed: '1.0.0', versions: [{ version: '1.1.0', bundle: true }, { version: '2.0.0', bundle: true, incompatible: { requirements: { dsh: '99' } } }], omitted: 0 }
+        : listVersions(name, ...args);
     assert.equal((await f.service.report(ordinary.name)).scan, null);
     const scan = await f.service.scan();
     assert.equal(scan.checkedAt, new Date(base).toISOString());
@@ -155,10 +150,8 @@ test('the report distinguishes current installed facts from the last complete fu
     assert.equal(row.latestPublishedVersion, '2.0.0');
     assert.equal(row.versionStatus, 'available');
     assert.equal(row.updateStatus, 'blocked');
-    assert(row.reasons.includes('archive-identity-mismatch'));
-    assert.deepEqual(row.packagePreflight, { status: 'failed', phase: 'archive', code: 'archive-identity-mismatch', registry: 'https://registry.npmjs.org',
-        message: 'owned fixture <path> password=<credential>' });
-    assert(!/private\.js|password=hidden|<profile>|digest|fingerprint|manifest/.test(JSON.stringify(named.scan)));
+    assert(row.reasons.includes('registry-origin-unsupported'));
+    assert(!/token=hidden|<profile>|digest|fingerprint|manifest/.test(JSON.stringify(named.scan)));
     const full = (await f.service.report()).scan;
     assert(Number.isSafeInteger(full.durationMs) && full.durationMs >= 0);
     assert.equal(full.items.find(entry => entry.name === local.name).versionStatus, 'skipped');

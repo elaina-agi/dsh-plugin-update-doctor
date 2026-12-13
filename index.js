@@ -45,7 +45,7 @@ export async function apply(ctx) {
         resolvePackage: async packageName => resolveBundleDir('dsh', packageName, profile.installAnchor, profile.dir),
         probeLocks, statePath: join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name, 'history.json'), taskGate, stager,
         manualContext: await desktopManualUpdateContext(profile, resolveProfileDir),
-        proxy,
+        proxy, fastRegistryScan: true,
     });
     await service.initialize();
     // Finish the previous handoff (or claim a compact update) after Host rows settle.

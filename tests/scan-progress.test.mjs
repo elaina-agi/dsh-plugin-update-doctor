@@ -9,13 +9,13 @@ test('a running scan exposes its phase and current package before completing', a
     const f = await serviceFixture(t);
     let release;
     const gate = new Promise(resolve => { release = resolve; });
-    const original = f.stager.inspectPackage.bind(f.stager);
-    f.stager.inspectPackage = async (...args) => { await gate; return original(...args); };
+    const original = f.manager.listVersions.bind(f.manager);
+    f.manager.listVersions = async (...args) => { await gate; return original(...args); };
     const progressId = id();
     const running = f.service.scan(undefined, { progressId });
     await new Promise(resolve => setTimeout(resolve, 100));
     const during = f.service.scanProgressOf(progressId);
-    assert.equal(during.phase, 'preflight');
+    assert.equal(during.phase, 'versions');
     assert.equal(during.current, f.bundles[0].name);
     assert.equal(during.done, 0);
     assert.equal(during.total, 1);

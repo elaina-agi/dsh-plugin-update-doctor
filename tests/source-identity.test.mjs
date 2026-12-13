@@ -88,10 +88,14 @@ test('an interrupted prepared update is unknown after restart and offers no reco
     assert(listed.reasons.includes('update-outcome-unknown'));
     await assert.rejects(() => service.prepareRestore(item.name), /cannot authorize recovery/);
 });
-test('changed installed bytes are recorded as a warning, not a permanent refusal', async t => {
-    const { service, root, calls } = await serviceFixture(t);
+test('changed installed bytes do not block preparation or trigger byte-for-byte comparison before update', async t => {
+    const { service, stager, root, calls } = await serviceFixture(t);
+    let compared = 0;
+    const origVerify = stager.verifyInstalledOriginal.bind(stager);
+    stager.verifyInstalledOriginal = async (...args) => { compared++; return origVerify(...args); };
     await writeFile(root + '/sample-plugin/index.js', 'private implementation');
     const plan = await service.prepareBatch([{ name: 'sample-plugin', version: '1.1.0' }]);
-    assert.match(plan.items[0].installedOriginalWarning ?? '', /installed-original/, 'the rollback archive is the staged one, so a changed tree is evidence rather than a blocker');
+    assert.equal(plan.items[0].to, '1.1.0');
+    assert.equal(compared, 0, 'preparation stages the verified public previous archive instead of reading every installed file');
     assert.deepEqual(calls, [], 'no Host mutation happens before the authenticated confirmation');
 });

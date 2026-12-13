@@ -153,16 +153,17 @@ test('a network failure during preflight is retryable rather than a policy refus
 });
 
 
-test('a bundle that reshapes an existing Host row uses the override lane, not the registry-spec one', async t => {
+test('a registry-installed structural bundle keeps registry-spec while recording structural metadata', async t => {
     const f = await serviceFixture(t, { patchSuffix: '- id: hmr\n  disabled: false\n  config:\n    root: []\n', overrides: ['hmr'] });
     const item = (await f.service.scan()).items[0];
     assert.equal(item.canUpdate, true, JSON.stringify(item.reasons));
     assert.equal(item.packagePreflight.status, 'passed');
     const plan = await f.service.prepareBatch([{ name: f.bundles[0].name, version: '1.1.0' }]);
-    // `registry-spec` removes the bundle first, which restores the base rows this bundle
-    // suppresses and races their re-registration; the override lane installs over it.
-    assert.equal(plan.items[0].installMode, 'archive');
+    // Registry installs update and roll back by npm spec first, falling back to the staged
+    // archive only if the registry path fails.
+    assert.equal(plan.items[0].installMode, 'registry-spec');
     assert.equal(plan.items[0].structural, true);
+    assert.equal(plan.items[0].highImpact, true);
     assert.equal(plan.items[0].registry, 'https://registry.npmjs.org');
     assert.deepEqual(f.calls, [], 'nothing is mutated before the authenticated confirmation');
 });

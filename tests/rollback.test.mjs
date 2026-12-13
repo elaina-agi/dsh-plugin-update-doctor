@@ -97,12 +97,57 @@ test('ordinary rollback falls back to the verified local archive when registry r
     assert.equal(f.service.rollbackFor('sample-plugin'), undefined);
 });
 
-test('structural update rollback overwrites without removeBundle and hands off on restart-required', async t => {
+test('structural registry update rolls back by npm spec first and falls back to local archive when npm fails', async t => {
     const f = await serviceFixture(t, { patchSuffix: '- id: base-row\n  disabled: true\n' });
     await writeFile(join(f.root, 'sample-plugin', 'cordis.patch.yml'), '- insert:\n    - id: sample-plugin-feature\n      name: sample-plugin\n- id: base-row\n  disabled: true\n');
     const updated = await runUpdate(f);
     assert.equal(updated.outcome, 'applied');
+    assert.equal(updated.items[0].installMode, 'registry-spec');
+    assert.equal(f.bundles[0].update, 'registry');
     assert.equal(f.service.rollbackFor('sample-plugin')?.structural, true);
+    assert.equal(f.service.rollbackFor('sample-plugin')?.installMode, 'registry-spec');
+
+    // Happy path: structural registry rollback restores via npm spec and preserves registry source.
+    const plan = await f.service.prepareRollback('sample-plugin');
+    assert.equal(plan.items[0].structural, true);
+    assert.equal(plan.items[0].installMode, 'registry-spec');
+    const started = await f.service.commit(plan.ticket);
+    await f.service.jobs.get(started.operationId).work;
+    const record = f.service.operation(started.operationId).record;
+    assert.equal(record.outcome, 'applied');
+    assert.equal(record.items[0].status, 'restored');
+    assert.equal(f.bundles[0].version, '1.0.0');
+    assert.equal(f.bundles[0].update, 'registry');
+
+    // Upgrade again, then fail npm rollback so it falls back to the staged local archive.
+    assert.equal((await runUpdate(f)).outcome, 'applied');
+    const origInstall = f.manager.installBundle;
+    f.manager.installBundle = async (spec, opts) => {
+        if (spec === 'sample-plugin@1.0.0') return { application: 'failed', stage: 'install', error: { code: 'network-error' } };
+        return origInstall(spec, opts);
+    };
+    const fallbackPlan = await f.service.prepareRollback('sample-plugin');
+    assert.equal(fallbackPlan.items[0].installMode, 'registry-spec');
+    const fbStart = await f.service.commit(fallbackPlan.ticket);
+    await f.service.jobs.get(fbStart.operationId).work;
+    const fbRecord = f.service.operation(fbStart.operationId).record;
+    assert.equal(fbRecord.outcome, 'applied');
+    assert.equal(fbRecord.items[0].localArchiveFallback, true);
+    assert.equal(f.bundles[0].version, '1.0.0');
+    assert(f.service.lineageOf(f.bundles[0]), 'fallback local archive identity is retained');
+});
+
+test('local-archive structural rollback overwrites without removeBundle and hands off on restart-required', async t => {
+    const f = await serviceFixture(t, { patchSuffix: '- id: base-row\n  disabled: true\n' });
+    await writeFile(join(f.root, 'sample-plugin', 'cordis.patch.yml'), '- insert:\n    - id: sample-plugin-feature\n      name: sample-plugin\n- id: base-row\n  disabled: true\n');
+    const initial = await f.stager.stage('sample-plugin', '1.0.0');
+    Object.assign(f.bundles[0], { source: 'file:' + initial.archivePath, update: undefined });
+    await f.service.identities.remember(f.stager.reference(initial));
+    const updated = await runUpdate(f);
+    assert.equal(updated.outcome, 'applied');
+    assert.equal(updated.items[0].installMode, 'archive');
+    assert.equal(f.service.rollbackFor('sample-plugin')?.structural, true);
+    assert.equal(f.service.rollbackFor('sample-plugin')?.installMode, 'archive');
 
     const calls = [];
     const origRemove = f.manager.removeBundle;
@@ -120,7 +165,7 @@ test('structural update rollback overwrites without removeBundle and hands off o
     const started = await f.service.commit(plan.ticket);
     await f.service.jobs.get(started.operationId).work;
 
-    assert.deepEqual(calls, ['install:1.0.0'], 'structural rollback must never remove first');
+    assert.deepEqual(calls, ['install:1.0.0'], 'local-archive structural rollback overwrites without removing first');
     const record = f.service.operation(started.operationId).record;
     assert.equal(record.outcome, 'restart-required');
     assert.equal(record.items[0].restartHandoff, true);

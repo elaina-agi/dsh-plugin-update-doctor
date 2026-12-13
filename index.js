@@ -5,7 +5,7 @@ import { SelfUpdateCoordinator } from './lib/self-update.js';
 import { SelfUpdatePreflight } from './lib/self-update-policy.js';
 import { GithubSelfUpdatePreflight } from './lib/self-update-github.js';
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { getDshRuntimeVersion, resolveBundleDir, resolveProfileDir, evaluatePluginCompatibility } from '@deepseek-ai/dsh-app-boot';
+import { getDshRuntimeVersion, resolveBundleDir, resolveProfileDir, evaluatePluginCompatibility, readProfileVersionExemptions } from '@deepseek-ai/dsh-app-boot';
 import { DoctorService } from './lib/service.js';
 import { probeLocks } from './lib/locks.js';
 import { createHandler, ROUTE } from './lib/http.js';
@@ -29,9 +29,13 @@ export async function apply(ctx) {
     // One process-wide parse cache: every staging route re-reads the same archives, and
     // identical bytes are parsed once. Hash checks are unaffected and still per-read.
     const parseCache = new ParseCache();
+    const profileCompatibility = manifest => {
+        const issue = evaluatePluginCompatibility(manifest, readProfileVersionExemptions(profile.dir));
+        return issue && !issue.exempted ? issue : undefined;
+    };
     const stager = new RegistryStager(join(profile.home, 'cache', 'dsh-plugin-update-doctor', profile.name, 'staged'), {
         fetcher: doctorFetch, parseCache,
-        compatibility: manifest => evaluatePluginCompatibility(manifest, {}),
+        compatibility: profileCompatibility,
     });
     // Use the public manager Service. Its updateBundle implementation owns package operations
     // on the manager's providing context; teardown independence is verified by an isolated Host proof.

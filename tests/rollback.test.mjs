@@ -137,6 +137,35 @@ test('structural registry update rolls back by npm spec first and falls back to 
     assert(f.service.lineageOf(f.bundles[0]), 'fallback local archive identity is retained');
 });
 
+test('rollback preserves registry source when exact old npm bytes installed cleanly and only in-process activation failed', async t => {
+    const f = await serviceFixture(t);
+    await runUpdate(f);
+
+    const origInstall = f.manager.installBundle;
+    const installSpecs = [];
+    f.manager.installBundle = async (spec, opts) => {
+        installSpecs.push(spec);
+        const result = await origInstall(spec, opts);
+        if (spec === 'sample-plugin@1.0.0') {
+            f.bundles[0].failed = true;
+            return { ...result, application: 'failed', stage: 'enable', error: { code: 'operation-error', diagnostic: 'circular CJS reload error' } };
+        }
+        return result;
+    };
+
+    const plan = await f.service.prepareRollback('sample-plugin');
+    const started = await f.service.commit(plan.ticket);
+    await f.service.jobs.get(started.operationId).work;
+    const record = f.service.operation(started.operationId).record;
+    assert.equal(record.outcome, 'failed');
+    assert.equal(record.items[0].verification.package.status, 'verified');
+    assert.equal(record.items[0].verification.source.status, 'verified');
+    assert.equal(record.items[0].localArchiveFallback, undefined);
+    assert.deepEqual(installSpecs, ['sample-plugin@1.0.0'], 'must not overwrite verified npm rollback with a local file: archive');
+    assert.equal(f.bundles[0].update, 'registry');
+    assert.equal(f.bundles[0].source, 'sample-plugin@1.0.0');
+});
+
 test('local-archive structural rollback overwrites without removeBundle and hands off on restart-required', async t => {
     const f = await serviceFixture(t, { patchSuffix: '- id: base-row\n  disabled: true\n' });
     await writeFile(join(f.root, 'sample-plugin', 'cordis.patch.yml'), '- insert:\n    - id: sample-plugin-feature\n      name: sample-plugin\n- id: base-row\n  disabled: true\n');

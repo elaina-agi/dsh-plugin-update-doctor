@@ -11,6 +11,7 @@ window.__ModuleLoader__.load({
     const EN = {
       acknowledge: 'I reviewed the selected plugin versions and the profile-wide impact.',
       acknowledgeGithubSelf: 'I reviewed the fixed repository and full target commit. I understand the main-branch, dependency-source and recovery risks, that the old task gate ends at unload, and missing final evidence remains unknown.',
+      acknowledgeIncompatible: 'I accept the risk of crashes or data loss and confirm granting an exact-version exemption for {target} on DSH {runtime}.',
       acknowledgeMigration: 'I reviewed the same version, the archive-to-npm source change, and the possible temporary unload or archive recovery.',
       acknowledgeMirror: 'I explicitly accept this public-mirror source, possible Host fallback/refetch, and installation/recovery risks. This does not confirm an undisclosed transport plan.',
       acknowledgePublicFallback: 'I accept this displayed public fallback plan, mirror/refetch and recovery risks without changing my source settings.',
@@ -62,6 +63,10 @@ window.__ModuleLoader__.load({
       compatibleVersionShown: 'Compatible update candidate',
       confirm: 'Confirm and queue updates',
       confirmImpact: 'Review every plugin and version below. Changes affect all sessions in this profile. Choose how current Agent tasks are handled; waiting is the default.',
+      confirmIncompatibleImpact: 'This update targets a plugin version that declares incompatible DSH requirements. Review the unmet requirements below carefully; this action never runs in bulk.',
+      confirmIncompatibleStop: 'Confirm exemption, stop tasks and update',
+      confirmIncompatibleTitle: 'Confirm incompatible-version risk update',
+      confirmIncompatibleWait: 'Confirm exemption and wait for idle',
       confirmMigrationImpact: 'Reinstall this same plugin version from npm, not an upgrade. The change affects all sessions in this profile and may temporarily unload the plugin.',
       confirmMigrationStop: 'Confirm task stopping and migrate',
       confirmMigrationTitle: 'Confirm migration from archive to npm',
@@ -130,6 +135,14 @@ window.__ModuleLoader__.load({
       hostDependenciesWarning: 'This package declares Host packages as ordinary dependencies ({list}); the package manager may place them at the profile root and the Host may disable the matching core row. The update is still attempted.',
       hostState: 'Current Host state',
       hostVerification: 'Host activation',
+      incompatibleDetails: 'Declared incompatibility',
+      incompatibleExemptionGranted: 'Exact-version exemption granted',
+      incompatibleExemptionRevoked: 'New exemption revoked after failure',
+      incompatibleHelp: 'This version declares incompatible DSH requirements. You can review a single-plugin risk update with explicit exemption confirmation, or wait for an upstream compatible release.',
+      incompatibleSafety: 'Running an incompatible plugin may cause DSH crashes, broken features, or data loss. With your confirmation, this panel calls the official Host pluginManager.setVersionExemption API for {target} on DSH {runtime} only. If installation or activation fails, the previous version is restored and a newly granted exemption is revoked automatically. Afterward, you can still roll back the plugin code to the previous version (settings or data already changed by the new version are not reverted).',
+      incompatibleTarget: 'Incompatible newer version',
+      incompatibleUpdateResults: 'Incompatible-version update results',
+      incompatibleUpdateTo: 'Risk update to {version}',
       'info.public-fallback-may-use-mirror': 'The configured public fallback plan can use the fixed mirror; additional acknowledgement is required.',
       'info.public-mirror-may-lag': 'The public mirror may lag behind official npm; this version result applies to the mirror only.',
       'info.reviewed-sidebar-client-removal': 'Historic notice from the removed fixed Better Sidebar version pair.',
@@ -301,7 +314,10 @@ window.__ModuleLoader__.load({
       'reason.host-dependency': 'Shared Host dependency changes require a Host restart.',
       'reason.host-runtime-dependencies': 'Declares @deepseek-ai runtime dependencies; this path is not yet verified. This is not proof that it replaces the Host.',
       'reason.identity-store-unverified': 'Installation/recovery records cannot be verified. Stop management attempts and inspect the official manager; do not overwrite the records.',
+      'reason.incompatible-exemption-confirmation-required': 'Incompatible-version risk updates require explicit confirmation of the version exemption risk.',
+      'reason.incompatible-update-single-only': 'Incompatible-version updates must be confirmed one plugin at a time.',
       'reason.incompatible-version': 'The published target is incompatible with this DSH version.',
+      'reason.invalid-incompatible-update': 'Incompatible update requires the exact package name and published version.',
       'reason.installed-original-unverified': 'Installed files differ from the public archive. Inspect them in the official manager.',
       'reason.integrity-mismatch': 'Archive integrity verification failed. Inspect its source before updating.',
       'reason.legacy-archive-source-requires-migration': 'An older Doctor update installed this plugin from a local archive. Automatic source migration is refused; review migration with the official manager.',
@@ -389,6 +405,9 @@ window.__ModuleLoader__.load({
       'reason.union-retention-limit': 'Too many old runtime generations are still retained. If offered, use Update after restarting DSH.',
       'reason.union-source-identity': 'The public archive identity or version does not match the requested package.',
       'reason.union-version-unsupported': 'This target is not a newer stable source/destination this route can inspect.',
+      'reason.version-already-compatible': 'This version is already compatible with the current DSH runtime; refresh and use the normal update flow.',
+      'reason.version-exemption-outcome-unknown': 'The Host did not return a complete result when granting the version exemption. Inspect the official manager before retrying.',
+      'reason.version-exemption-unavailable': 'This DSH version does not expose the official version-exemption API.',
       'reason.version-metadata-incomplete': 'Version metadata is incomplete or the lookup window omits candidates. No latest-version or safe-update conclusion is inferred.',
       'reason.version-query-failed': 'Published versions could not be queried.',
       'reason.wsl-archive-preflight-failed': 'WSL archive preflight failed before any installation; review diagnostics.',
@@ -446,6 +465,7 @@ window.__ModuleLoader__.load({
       rollingBack: 'Rolling back to previous version',
       resultDetails: 'Result and recovery details',
       reviewing: 'Reviewing selected updates…',
+      reviewingIncompatible: 'Checking incompatible target and rollback package…',
       reviewingMigration: 'Reviewing source migration…',
       reviewingRestore: 'Checking recorded recovery…',
       reviewingRollback: 'Checking recorded previous version…',
@@ -526,10 +546,12 @@ window.__ModuleLoader__.load({
       'status.waiting': 'Waiting',
       'step.cancelling-active': 'Requesting cancellation of current Agent tasks',
       'step.checking': 'Checking compatibility',
+      'step.granting-exemption': 'Granting exact-version exemption',
       'step.installing': 'Installing target',
       'step.preparing': 'Preparing target files',
       'step.removing': 'Stopping / removing old version',
       'step.restoring': 'Restoring previous version',
+      'step.revoking-exemption': 'Revoking new exemption after failure',
       'step.stopping-current-tasks': 'Stopping current Agent tasks with your explicit approval',
       'step.updating': 'Updating target',
       'step.verifying': 'Verifying Host activation',
@@ -586,6 +608,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       acknowledge: '我已核对所选插件版本，并理解对整个配置的影响。',
       acknowledgeGithubSelf: '我已核对固定仓库和完整目标提交，理解主分支、依赖来源及恢复风险；旧门禁在卸载时结束，缺失的最终结果仍为未知。',
+      acknowledgeIncompatible: '我已了解崩溃与数据丢失风险，确认仅为 {target} 在 DSH {runtime} 上授予精确版本豁免并继续升级。',
       acknowledgeMigration: '我已核对同一版本、从归档迁回 npm 的来源变化，以及临时卸载或恢复旧归档的风险。',
       acknowledgeMirror: '我明确接受本次公共镜像来源、宿主可能使用 fallback 重新下载，以及安装／恢复风险；这不表示确认未披露的传输计划。',
       acknowledgePublicFallback: '我接受下方公共备用源计划、镜像／重新下载和恢复风险，不要求更改我的源设置。',
@@ -637,6 +660,10 @@ window.__ModuleLoader__.load({
       compatibleVersionShown: '兼容更新候选',
       confirm: '确认并排队更新',
       confirmImpact: '请核对下面每个插件与版本。变更影响该配置的所有会话；请选择如何处理当前智能体任务，默认等待自然结束。',
+      confirmIncompatibleImpact: '此次更新目标声明了与当前 DSH 不兼容的版本要求。请仔细核对下方的不兼容详情；该操作只能单个确认，不会进入批量更新。',
+      confirmIncompatibleStop: '确认授予豁免、停止任务并升级',
+      confirmIncompatibleTitle: '确认不兼容版本风险升级',
+      confirmIncompatibleWait: '确认授予豁免并等待空闲',
       confirmMigrationImpact: '从 npm 重新安装此插件的同一版本，不是升级。变更影响当前配置的所有会话，期间可能暂时卸载插件。',
       confirmMigrationStop: '确认停止任务并迁移',
       confirmMigrationTitle: '确认从归档迁回 npm 来源',
@@ -705,6 +732,14 @@ window.__ModuleLoader__.load({
       hostDependenciesWarning: '该插件把宿主包（{list}）声明成普通依赖：包管理器可能把它安装到 profile 根部，宿主可能因此停用对应的核心行。更新仍会照常尝试。',
       hostState: '当前宿主状态',
       hostVerification: '宿主加载',
+      incompatibleDetails: '不兼容版本要求',
+      incompatibleExemptionGranted: '已授予精确版本豁免',
+      incompatibleExemptionRevoked: '更新失败后已自动撤销新增豁免',
+      incompatibleHelp: '该版本声明了与当前 DSH 不兼容的要求。你可以单独进入风险升级并显式确认豁免，也可以等待上游发布兼容版本。',
+      incompatibleSafety: '运行不兼容插件可能导致 DSH 崩溃、功能异常或数据丢失。经你确认后，本面板将通过官方 pluginManager.setVersionExemption 接口仅为 {target} 在 DSH {runtime} 上授予精确版本豁免。如果安装或加载失败，将自动回滚旧版并撤销刚刚新增的豁免；升级后若运行异常，仍可使用「退回上一版本」还原插件代码（新版已改动的配置或数据不会被撤销）。',
+      incompatibleTarget: '不兼容的新版本',
+      incompatibleUpdateResults: '不兼容版本风险升级结果',
+      incompatibleUpdateTo: '风险升级到 {version}',
       'info.public-fallback-may-use-mirror': '原有公共备用源计划可能使用固定镜像，需要额外确认。',
       'info.public-mirror-may-lag': '公共镜像可能落后于官方 npm；此版本结果仅针对镜像来源。',
       'info.reviewed-sidebar-client-removal': '历史提示：旧版固定侧边栏版本对已移除。',
@@ -876,7 +911,10 @@ window.__ModuleLoader__.load({
       'reason.host-dependency': '共享宿主依赖变化需要重启宿主。',
       'reason.host-runtime-dependencies': '声明了 @deepseek-ai 范围的运行依赖，当前路径尚未验证；这不是已确认会替换宿主。',
       'reason.identity-store-unverified': '安装／恢复记录无法核验，已停止管理操作；请核对官方管理器，不要覆盖未知记录。',
+      'reason.incompatible-exemption-confirmation-required': '不兼容版本风险升级必须明确勾选确认豁免风险。',
+      'reason.incompatible-update-single-only': '不兼容版本升级只能单个插件分别确认。',
       'reason.incompatible-version': '发布目标与当前 DSH 不兼容。',
+      'reason.invalid-incompatible-update': '不兼容版本风险升级需要准确的插件名和发布版本号。',
       'reason.installed-original-unverified': '当前安装文件与公开原包不一致，请先在官方管理器核对。',
       'reason.integrity-mismatch': '更新包完整性校验失败，请先核对来源。',
       'reason.legacy-archive-source-requires-migration': '此前的更新器将此插件安装为本地归档；不会自动迁移来源，请通过官方管理器核对迁移方式。',
@@ -964,6 +1002,9 @@ window.__ModuleLoader__.load({
       'reason.union-retention-limit': '旧运行代保留数量已达上限；如果出现「退出后更新」，可从那里继续。',
       'reason.union-source-identity': '公开原包身份或版本与请求的包不一致。',
       'reason.union-version-unsupported': '该目标不是此路线可检查的更高正式版本。',
+      'reason.version-already-compatible': '该版本已与当前 DSH 兼容，请刷新后走正常更新流程。',
+      'reason.version-exemption-outcome-unknown': '宿主授予版本豁免时未返回完整结果，请先在官方管理器核对后再试。',
+      'reason.version-exemption-unavailable': '当前 DSH 版本未提供官方版本豁免接口。',
       'reason.version-metadata-incomplete': '版本元数据不完整或查询窗口遗漏候选，不能据此认定已是最新或可安全更新。',
       'reason.version-query-failed': '无法查询发布版本。',
       'reason.wsl-archive-preflight-failed': 'WSL 原包预检查未通过，尚未尝试安装；请查看具体诊断。',
@@ -1021,6 +1062,7 @@ window.__ModuleLoader__.load({
       rollingBack: '正在退回上一版本',
       resultDetails: '结果与恢复详情',
       reviewing: '正在检查所选更新…',
+      reviewingIncompatible: '正在核验不兼容目标与回退包…',
       reviewingMigration: '正在核对来源迁移…',
       reviewingRestore: '正在核验记录的恢复目标…',
       reviewingRollback: '正在核验上一版本…',
@@ -1101,10 +1143,12 @@ window.__ModuleLoader__.load({
       'status.waiting': '等待中',
       'step.cancelling-active': '正在请求停止当前智能体任务',
       'step.checking': '检查兼容性',
+      'step.granting-exemption': '授予精确版本豁免',
       'step.installing': '安装目标版本',
       'step.preparing': '准备目标文件',
       'step.removing': '停止 / 移除旧版',
       'step.restoring': '恢复旧版',
+      'step.revoking-exemption': '失败后撤销新增豁免',
       'step.stopping-current-tasks': '按你明确同意的政策停止当前智能体任务',
       'step.updating': '更新目标',
       'step.verifying': '验证宿主加载',
@@ -1227,7 +1271,7 @@ window.__ModuleLoader__.load({
     const operationIdOf = busy => string(busy?.id) || string(busy?.operationId);
     const terminalPhase = phase => phase === 'finished' || phase === 'unknown' || phase === 'interrupted';
     const stepText = (step, t) => {
-      const raw = string(step?.step); const prefix = ['preparing', 'updating', 'installing', 'restoring', 'verifying'].find(name => raw.startsWith(name + '-'));
+      const raw = string(step?.step); const prefix = ['granting-exemption', 'revoking-exemption', 'preparing', 'updating', 'installing', 'restoring', 'verifying'].find(name => raw.startsWith(name + '-'));
       return prefix ? localText(t, 'step.' + prefix, prefix) + ' · ' + raw.slice(prefix.length + 1) : localText(t, 'step.' + raw, raw || t('unknown'));
     };
     const hasVersionStates = item => !!item && (Object.hasOwn(item, 'versionStatus') || Object.hasOwn(item, 'updateStatus'));
@@ -1287,13 +1331,22 @@ window.__ModuleLoader__.load({
     };
     const recoveryEligible = item => item?.canRestore === true && !!string(item.restoreVersion) && !!string(item.recoveryId);
     const rollbackEligible = item => item?.canRollback === true && !!string(item.rollbackVersion) && !!string(item.rollbackId) && !recoveryEligible(item);
+    const incompatibleUpdateEligible = item => !eligible(item) && !recoveryEligible(item) && !!string(item?.incompatibleUpdate?.version) && item?.name !== 'dsh-plugin-update-doctor';
+    const incompatibleRequirementsList = info => {
+      if (!info || typeof info !== 'object') return [];
+      const entries = info.requirements && typeof info.requirements === 'object' ? Object.entries(info.requirements) : [];
+      const lines = entries.filter(([key, value]) => typeof key === 'string' && typeof value === 'string').slice(0, 12).map(([key, value]) => key + ': ' + value);
+      if (!lines.length && string(info.reason)) lines.push(string(info.reason));
+      return lines;
+    };
     const isSelf = operation => operation === 'host-self-update';
     const isRestore = operation => operation === 'batch-restore';
     const isRollback = operation => operation === 'batch-rollback';
     const isMigration = operation => operation === 'source-migration';
+    const isIncompatibleUpdate = operation => operation === 'incompatible-update';
     const migrationEligible = item => item?.canMigrate === true && item.name !== 'dsh-plugin-update-doctor' && item.name !== 'dsh-plugin-wsl-env';
     const mirrorAcknowledgementRequired = plan => plan?.mirrorRiskRequiresAcknowledgement === true || array(plan?.items).some(item => item?.mirrorRiskRequiresAcknowledgement === true || item?.publicMirror === true || item?.publicFallback === true || item?.sourceMode === 'public-mirror' || item?.sourceMode === 'public-fallback' || safeQueryOrigin(item?.registry) === 'https://registry.npmmirror.com');
-    const operationResultTitle = operation => isMigration(operation) ? 'migrationResults' : isRollback(operation) ? 'rollbackResults' : isRestore(operation) ? 'restoreResults' : 'batchResults';
+    const operationResultTitle = operation => isMigration(operation) ? 'migrationResults' : isRollback(operation) ? 'rollbackResults' : isRestore(operation) ? 'restoreResults' : isIncompatibleUpdate(operation) ? 'incompatibleUpdateResults' : 'batchResults';
     const resultStatus = item => item?.installMode === 'registry-migration' && item.status === 'updated' ? 'migrated' : string(item?.status) || 'unknown';
     const mirrorPlanRows = plan => {
       const value = plan?.hostRegistryPlan ?? array(plan?.items).find(item => item?.hostRegistryPlan)?.hostRegistryPlan;
@@ -1596,6 +1649,7 @@ window.__ModuleLoader__.load({
             durationText(item.ms) ? h('div', { className: 'pud-muted pud-small', 'data-testid': 'pud-item-duration' }, durationText(item.ms)) : null,
             reason && ['failed', 'unknown', 'skipped'].includes(item.status) ? h('div', { className: 'pud-small pud-break', 'data-testid': 'pud-item-reason' }, reason) : null),
           h('td', { role: 'cell', className: 'pud-full-cell' }, item.restoreKind === 'restart-required-removal' ? h('p', { className: 'pud-warning pud-small', 'data-testid': 'pud-restart-rollback' }, t('restartRollback')) : null,
+            item.exemption ? h('p', { className: 'pud-muted pud-small', 'data-testid': 'pud-exemption-outcome' }, t(item.exemption.revokedOnFailure ? 'incompatibleExemptionRevoked' : item.exemption.granted === true ? 'incompatibleExemptionGranted' : 'unknown')) : null,
             item.verification ? h(Verification, { verification: item.verification, t }) : null,
             item.restore ? h('div', { className: 'pud-note pud-small' }, t('recoveryOutcome'), ' · ', h(Badge, { value: string(item.restore.application) || 'unknown', prefix: 'outcome', t }), item.restoreVerification ? h(Verification, { verification: item.restoreVerification, t }) : null) : null),
           h('td', { role: 'cell', className: 'pud-full-cell' }, h('div', { className: 'pud-inline' },
@@ -1635,13 +1689,19 @@ window.__ModuleLoader__.load({
         h(Finding, { finding: record?.classification, t }), h(SourceDetails, { value: record, t }));
     }
     function ConfirmDialog({ plan, t, locale, onCancel, onConfirm }) {
-      const restoring = isRestore(plan.operation), rollingBack = plan.operation === 'batch-rollback', selfUpdating = isSelf(plan.operation), migrating = isMigration(plan.operation);
+      const restoring = isRestore(plan.operation), rollingBack = plan.operation === 'batch-rollback', selfUpdating = isSelf(plan.operation), migrating = isMigration(plan.operation), incompatibleUpdating = isIncompatibleUpdate(plan.operation);
       const githubUpdating = selfUpdating && array(plan.items).some(item => item.sourceKind === 'git');
       const publicMirror = mirrorAcknowledgementRequired(plan);
       const publicFallback = selfUpdating && array(plan.items).some(item => item.sourceMode === 'public-fallback');
       const unionGeneration=array(plan.items).some(item=>item.installMode==='union-generation');
+      const incompatibleItem = incompatibleUpdating ? array(plan.items)[0] : null;
+      const incompatibleTarget = string(incompatibleItem?.exemptionTarget) || (incompatibleItem ? `${string(incompatibleItem.name)}@${string(incompatibleItem.to)}` : '');
+      const incompatibleRuntime = string(incompatibleItem?.exemptionRuntime) || string(plan.runtimeVersion) || t('unknown');
+      const incompatibleReqs = incompatibleRequirementsList(incompatibleItem?.incompatible);
       const ref = useRef(null), cancel = useRef(null); const [now, setNow] = useState(Date.now());
       const [taskPolicy, setTaskPolicy] = useState('wait-for-idle');
+      const [confirmIncompatible, setConfirmIncompatible] = useState(false);
+      useEffect(() => { setConfirmIncompatible(false); }, [plan?.id]);
       useEffect(() => {
         const previous = document.activeElement, dialog = ref.current;
         if (dialog && !dialog.open) dialog.showModal(); cancel.current?.focus();
@@ -1670,10 +1730,17 @@ window.__ModuleLoader__.load({
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         },
       },
-      h('h2', { id: 'pud-confirm-title' }, selfUpdating ? t('confirmSelfTitle') : migrating ? t('confirmMigrationTitle') : rollingBack ? t('confirmRollbackTitle') : t(restoring ? 'confirmRestoreTitle' : 'confirmTitle')),
-      h('p', { id: 'pud-confirm-impact', className: 'pud-muted' }, selfUpdating ? t('confirmSelfImpact') : migrating ? t('confirmMigrationImpact') : rollingBack ? t('confirmRollbackImpact') : t(restoring ? 'confirmRestoreImpact' : 'confirmImpact')),
+      h('h2', { id: 'pud-confirm-title' }, selfUpdating ? t('confirmSelfTitle') : migrating ? t('confirmMigrationTitle') : rollingBack ? t('confirmRollbackTitle') : incompatibleUpdating ? t('confirmIncompatibleTitle') : t(restoring ? 'confirmRestoreTitle' : 'confirmTitle')),
+      h('p', { id: 'pud-confirm-impact', className: 'pud-muted' }, selfUpdating ? t('confirmSelfImpact') : migrating ? t('confirmMigrationImpact') : rollingBack ? t('confirmRollbackImpact') : incompatibleUpdating ? t('confirmIncompatibleImpact') : t(restoring ? 'confirmRestoreImpact' : 'confirmImpact')),
       h('p', { className: 'pud-muted pud-small' }, t('profile') + ': ', valueOf(plan.profile, t('noValue')), ' · ', t('expires') + ': ', dateText(plan.expiresAt, locale, t)),
       h('ul', { className: 'pud-dialog-list', 'aria-label': t(operationResultTitle(plan.operation)) }, ...reviewItems),
+      incompatibleUpdating ? h('div', { className: 'pud-note pud-warning', 'data-testid': 'pud-incompatible-safety' },
+        h('strong', null, t('incompatibleDetails')),
+        incompatibleReqs.length ? h('ul', { className: 'pud-list pud-small' }, ...incompatibleReqs.map((line, i) => h('li', { key: i }, line))) : null,
+        h('p', { className: 'pud-small' }, t('incompatibleSafety').replace('{target}', incompatibleTarget).replace('{runtime}', incompatibleRuntime)),
+        h('label', { className: 'pud-ack', 'data-testid': 'pud-confirm-incompatible' },
+          h('input', { type: 'checkbox', className: 'pud-check', checked: confirmIncompatible, 'data-testid': 'pud-confirm-incompatible-checkbox', onChange: event => setConfirmIncompatible(event.target.checked === true) }),
+          h('span', null, t('acknowledgeIncompatible').replace('{target}', incompatibleTarget).replace('{runtime}', incompatibleRuntime)))) : null,
       rollingBack ? h('div', { className: 'pud-note pud-warning', 'data-testid': 'pud-rollback-safety' }, h('p', null, t('rollbackDataWarning'))) : null,
       migrating ? h('div', { className: 'pud-note', 'data-testid': 'pud-migration-safety' }, h('p', null, t('migrationSafety'))) : null,
       publicMirror ? h('div', { className: 'pud-note pud-warning', 'data-testid': 'pud-public-mirror-safety' },
@@ -1697,7 +1764,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
       expired ? h('p', { className: 'pud-error', role: 'alert' }, t('expired')) : null,
       h('div', { className: 'pud-dialog-actions' },
         h('button', { ref: cancel, type: 'button', className: 'pud-btn', onClick: onCancel }, t('cancel')),
-        h('button', { type: 'button', className: 'pud-btn pud-btn-primary', disabled: expired || !array(plan.items).length, onClick: () => onConfirm({ taskPolicy, ...(taskPolicy === 'cancel-active' ? { confirmCancel: true } : {}), ...(publicMirror ? { confirmPublicMirror: true } : {}), ...(unionGeneration ? { confirmUnionGeneration: true } : {}), ...(migrating ? { confirmMigration: true } : {}) }) }, selfUpdating ? t(taskPolicy === 'cancel-active' ? 'selfStop' : 'selfWait') : migrating ? t(taskPolicy === 'cancel-active' ? 'confirmMigrationStop' : 'confirmMigrationWait') : rollingBack ? t(taskPolicy === 'cancel-active' ? 'confirmRollbackStop' : 'confirmRollbackWait') : t(restoring ? taskPolicy === 'cancel-active' ? 'confirmRestoreStop' : 'confirmRestoreWait' : taskPolicy === 'cancel-active' ? 'confirmStop' : 'confirmWait'))));
+        h('button', { type: 'button', className: 'pud-btn pud-btn-primary', disabled: expired || !array(plan.items).length || (incompatibleUpdating && !confirmIncompatible), onClick: () => onConfirm({ taskPolicy, ...(taskPolicy === 'cancel-active' ? { confirmCancel: true } : {}), ...(publicMirror ? { confirmPublicMirror: true } : {}), ...(unionGeneration ? { confirmUnionGeneration: true } : {}), ...(migrating ? { confirmMigration: true } : {}), ...(incompatibleUpdating && confirmIncompatible === true ? { confirmIncompatibleExemption: true } : {}) }) }, selfUpdating ? t(taskPolicy === 'cancel-active' ? 'selfStop' : 'selfWait') : migrating ? t(taskPolicy === 'cancel-active' ? 'confirmMigrationStop' : 'confirmMigrationWait') : rollingBack ? t(taskPolicy === 'cancel-active' ? 'confirmRollbackStop' : 'confirmRollbackWait') : incompatibleUpdating ? t(taskPolicy === 'cancel-active' ? 'confirmIncompatibleStop' : 'confirmIncompatibleWait') : t(restoring ? taskPolicy === 'cancel-active' ? 'confirmRestoreStop' : 'confirmRestoreWait' : taskPolicy === 'cancel-active' ? 'confirmStop' : 'confirmWait'))));
     }
     class PanelBoundary extends React.Component {
       constructor(props) { super(props); this.state = { failed: false }; }
@@ -1872,10 +1939,10 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
           else setError({ code: 'state-changed', diagnostic: array(answer.reasons).join('; ') });
         } catch (issue) { if (mounted.current) setError(errorInfo(issue)); } finally { if (mounted.current) setPending(''); }
       };
-      const commit = async ({ taskPolicy = 'wait-for-idle', confirmCancel, confirmPublicMirror, confirmUnionGeneration, confirmMigration } = {}) => {
+      const commit = async ({ taskPolicy = 'wait-for-idle', confirmCancel, confirmPublicMirror, confirmUnionGeneration, confirmMigration, confirmIncompatibleExemption } = {}) => {
         if (!plan || pending) return; const ticket = plan.ticket; setPlan(null); setPending('commit'); setError(null); setOperation(null);
         try {
-          const answer = await read('commit', { ticket, taskPolicy, ...(taskPolicy === 'cancel-active' && confirmCancel === true ? { confirmCancel: true } : {}), ...(mirrorAcknowledgementRequired(plan) && confirmPublicMirror === true ? { confirmPublicMirror: true } : {}), ...(array(plan.items).some(item=>item.installMode==='union-generation')&&confirmUnionGeneration===true?{confirmUnionGeneration:true}:{}), ...(isMigration(plan.operation)&&confirmMigration===true?{confirmMigration:true}:{}) }, 'POST', 45000);
+          const answer = await read('commit', { ticket, taskPolicy, ...(taskPolicy === 'cancel-active' && confirmCancel === true ? { confirmCancel: true } : {}), ...(mirrorAcknowledgementRequired(plan) && confirmPublicMirror === true ? { confirmPublicMirror: true } : {}), ...(array(plan.items).some(item=>item.installMode==='union-generation')&&confirmUnionGeneration===true?{confirmUnionGeneration:true}:{}), ...(isMigration(plan.operation)&&confirmMigration===true?{confirmMigration:true}:{}), ...(isIncompatibleUpdate(plan.operation)&&confirmIncompatibleExemption===true?{confirmIncompatibleExemption:true}:{}) }, 'POST', 45000);
           if (!mounted.current) return;
           if (typeof answer.operationId !== 'string') { setPollNotice('unknownOperation'); await load(); return; }
           if (isSelf(answer.operation)) {
@@ -1908,6 +1975,17 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
           const answer = await read('prepare-rollback', { name }, 'POST', 180000);
           if (!mounted.current) return;
           if (typeof answer.ticket === 'string' && !answer.blocked && isRollback(answer.operation) && array(answer.items).length === 1 && answer.items[0].name === name && string(answer.items[0].rollbackId)) setPlan(answer);
+          else setError({ code: 'state-changed', diagnostic: array(answer.reasons).join('; ') });
+        } catch (issue) { if (mounted.current) setError(errorInfo(issue)); } finally { if (mounted.current) setPending(''); }
+      };
+      const prepareIncompatibleUpdate = async (name, version) => {
+        if (pending || busy || checked.size || !string(name) || !string(version)) return;
+        setPending('prepare-incompatible'); setError(null); setPlan(null);
+        try {
+          const answer = await read('prepare-incompatible-update', { name, version }, 'POST', 180000);
+          if (!mounted.current) return;
+          if (typeof answer.ticket === 'string' && !answer.blocked && isIncompatibleUpdate(answer.operation)
+            && array(answer.items).length === 1 && answer.items[0].name === name && answer.items[0].to === version && answer.items[0].incompatibleExemption === true) setPlan(answer);
           else setError({ code: 'state-changed', diagnostic: array(answer.reasons).join('; ') });
         } catch (issue) { if (mounted.current) setError(errorInfo(issue)); } finally { if (mounted.current) setPending(''); }
       };
@@ -1965,6 +2043,8 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
                  ? h('p', { className: 'pud-muted pud-small', 'data-testid': 'pud-online-compaction' }, t('oldGenerationsCompacted')) : null,
                item.generationPreflight?.status === 'download-required' ? h('p', { className: 'pud-muted pud-small', 'data-testid': 'pud-dependency-closure' },
                 t('dependencyClosurePlanned').replace('{packages}', String(item.generationPreflight.closurePackages ?? '?'))) : null,
+              incompatibleUpdateEligible(item) && incompatibleRequirementsList(item.incompatibleUpdate.incompatible).length
+                ? h('p', { className: 'pud-impact pud-small', 'data-testid': 'pud-incompatible-requirements' }, t('incompatibleDetails') + ': ' + incompatibleRequirementsList(item.incompatibleUpdate.incompatible).join('; ')) : null,
               reasons)),
           h('td', { role: 'cell', className: 'pud-full-cell' }, h('div', { className: 'pud-inline' }, h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending,
             onClick: () => setOpenName(current => current === item.name ? '' : item.name), 'aria-expanded': openName === item.name }, t('diagnosis')),
@@ -1974,6 +2054,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
               onClick: () => checkManualUpdate(item),
             }, t('manualCheck')) : null,
              item.preflightError || item.packagePreflight?.status === 'failed' ? h(ReportButton, { name: item.name, onReport: copyReport, reportNotice, t }) : null,
+            incompatibleUpdateEligible(item) ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending || busy || !!checked.size, onClick: () => { void prepareIncompatibleUpdate(item.name, item.incompatibleUpdate.version); }, 'data-testid': 'pud-incompatible-update' }, t('incompatibleUpdateTo').replace('{version}', item.incompatibleUpdate.version)) : null,
             recoveryEligible(item) ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending || busy, onClick: () => { void prepareRestore(item.name); }, 'data-testid': 'pud-restore' }, t('restore')) : null,
             rollbackEligible(item) ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending || busy, onClick: () => { void prepareRollback(item.name); }, 'data-testid': 'pud-rollback' }, t('rollbackTo').replace('{version}', item.rollbackVersion)) : null,
             migrationEligible(item) ? h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending || busy || !!checked.size, onClick: () => { void prepareMigration(item.name); }, 'data-testid': 'pud-migrate' }, t('migrateSource')) : null)));
@@ -2014,6 +2095,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         processRows.length ? h('div', { className: 'pud-table-wrap' }, h('table', { className: 'pud-table' },
           h('thead', null, h('tr', null, ...['pid', 'application', 'startTime'].map(key => h('th', { key }, t(key))))), h('tbody', null, ...processRows))) : h('p', { className: 'pud-muted' }, t('noProcesses')),
         h('details', null, h('summary', null, t('files') + ' (' + array(locks.files).length + ')'), h(SourceDetails, { value: locks, t, label: null }))) : null;
+      const detailScanned = byName.get(openName);
       const detailView = openName ? h('section', { className: 'pud-card', 'data-testid': 'pud-diagnosis' },
         h('div', { className: 'pud-detail-head' }, h('h2', { className: 'pud-break' }, t('diagnosis') + ' · ' + openName),
           h('button', { type: 'button', className: 'pud-btn pud-btn-compact', disabled: !!pending, onClick: () => setOpenName('') }, t('closeDetails'))),
@@ -2022,10 +2104,13 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
           h('dt', null, t('rows')), h('dd', null, valueOf(detailBundle.activeRows, 0) + ' / ' + valueOf(detailBundle.totalRows, 0)),
           h('dt', null, t('source')), h('dd', null, localText(t, installedSourceLabel(detailBundle), t('noValue')))) : null,
         h('div', { className: 'pud-toolbar', style: { marginTop: 14 } }, h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy || !detailBundle?.installed,
-          onClick: () => { void runLocks(); } }, t('locks')), recoveryEligible(detailBundle) ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy, onClick: () => { void prepareRestore(openName); }, 'data-testid': 'pud-detail-restore' }, t('restore')) : null,
+          onClick: () => { void runLocks(); } }, t('locks')),
+          incompatibleUpdateEligible(detailScanned) ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy || !!checked.size, onClick: () => { void prepareIncompatibleUpdate(openName, detailScanned.incompatibleUpdate.version); }, 'data-testid': 'pud-detail-incompatible-update' }, t('incompatibleUpdateTo').replace('{version}', detailScanned.incompatibleUpdate.version)) : null,
+          recoveryEligible(detailBundle) ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy, onClick: () => { void prepareRestore(openName); }, 'data-testid': 'pud-detail-restore' }, t('restore')) : null,
           rollbackEligible(detailBundle) ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy, onClick: () => { void prepareRollback(openName); }, 'data-testid': 'pud-detail-rollback' }, t('rollbackTo').replace('{version}', detailBundle.rollbackVersion)) : null,
           migrationEligible(detailBundle) ? h('button', { type: 'button', className: 'pud-btn', disabled: !!pending || busy || !!checked.size, onClick: () => { void prepareMigration(openName); }, 'data-testid': 'pud-detail-migrate' }, t('migrateSource')) : null,
           h(ReportButton, { name: openName, onReport: copyReport, reportNotice, t, testId: 'pud-copy-report-detail' })),
+        incompatibleUpdateEligible(detailScanned) ? h('div', { className: 'pud-note pud-warning' }, h('strong', null, t('incompatibleTarget') + ': ', detailScanned.incompatibleUpdate.version), h('p', { className: 'pud-muted pud-small' }, t('incompatibleHelp'))) : null,
         migrationEligible(detailBundle) ? h('p', { className: 'pud-note pud-warning' }, t('migrationHelp')) : null,
         recoveryEligible(detailBundle) ? h('div', { className: 'pud-note pud-warning' }, h('strong', null, t('recoveryTarget') + ': ', detailBundle.restoreVersion), h('p', { className: 'pud-muted pud-small' }, t('recoveryHelp'))) : null,
         rollbackEligible(detailBundle) ? h('div', { className: 'pud-note' }, h('strong', null, t('rollbackTarget') + ': ', detailBundle.rollbackVersion), h('p', { className: 'pud-muted pud-small' }, t('rollbackHelp'))) : null,
@@ -2125,7 +2210,7 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
             h('div', { className: 'pud-progress-bar', style: { width: pct + '%' } })));
       })() : null;
       const pendingLabel = {
-        scan: 'scanning', 'prepare-migration': 'reviewingMigration', 'prepare-restore': 'reviewingRestore', 'prepare-rollback': 'reviewingRollback',
+        scan: 'scanning', 'prepare-incompatible': 'reviewingIncompatible', 'prepare-migration': 'reviewingMigration', 'prepare-restore': 'reviewingRestore', 'prepare-rollback': 'reviewingRollback',
       }[pending] ?? 'loading';
       return h('div', { className: 'pud-page' }, h('style', null, CSS),
         h('div', { className: 'pud-wrap' }, header, scanBar,

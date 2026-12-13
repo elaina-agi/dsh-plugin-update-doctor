@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RegistryStager, readPackedContents } from '../lib/staging.js';
-import { archiveEntries } from '../lib/generation.js';
+import { archiveEntries } from '../lib/tar.js';
 
 function tar(entries) {
     const parts=[];

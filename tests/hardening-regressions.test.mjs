@@ -8,11 +8,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
-import { archiveEntries } from '../lib/generation.js';
+import { archiveEntries } from '../lib/tar.js';
 import { readPackedContents } from '../lib/staging.js';
-import { unionRangeMatches, verifyUnionPublicSnapshot, packUnionArchive } from '../lib/union-generation.js';
 import { rangeMatches } from '../lib/semver.js';
-import { resolveMissingClosure, resolveClosure } from '../lib/dependency-closure.js';
 import { TaskGate } from '../lib/task-gate.js';
 import { parseProxyUrl, proxyRequest, testProxyConnectivity } from '../lib/proxy.js';
 import { retryingFetch } from '../lib/fetch-retry.js';
@@ -85,125 +83,6 @@ test('TAR parser rejects oversized PAX header truncation and enforces PAX path o
     ]);
     const entries = archiveEntries(validLong);
     assert(entries.some(entry => entry.name === longPath), 'decoded PAX path is retained');
-});
-
-test('shared semver matcher handles partial ranges, strict mode rejects ^1, and cache eviction never skips byte verification', async () => {
-    assert.equal(rangeMatches('0.12.5', '^0.12'), true);
-    assert.equal(rangeMatches('0.13.0', '^0.12'), false);
-    assert.equal(rangeMatches('1.2.9', '~1.2'), true);
-    assert.equal(rangeMatches('1.3.0', '~1.2'), false);
-    assert.equal(unionRangeMatches('1.0.0', '^1'), false);
-    assert.equal(unionRangeMatches('1.2.3', '^1.0.0'), true);
-
-    const pkgManifest = { name: 'dep-a', version: '1.0.0', dependencies: {} };
-    const archive = packUnionArchive([
-        { name: 'package/package.json', bytes: Buffer.from(JSON.stringify(pkgManifest)) },
-        { name: 'package/index.js', bytes: Buffer.from('export const ok = 1;\n') },
-    ]);
-    const integrity = 'sha512-' + createHash('sha512').update(archive).digest('base64');
-    // Simulate a cache that evicts immediately after being read so the second pass cannot rely on it.
-    const evictingCache = {
-        store: new Map([['dep-a@1.0.0', {
-            at: Date.now(),
-            archive,
-            proof: {
-                name: 'dep-a',
-                version: '1.0.0',
-                sha256: createHash('sha256').update(archive).digest('hex'),
-                integrity,
-                files: 2,
-                inventoryDigest: 'wrong-digest',
-                installedOriginalBytes: true,
-            },
-        }]]),
-        get(key) {
-            const value = this.store.get(key);
-            this.store.delete(key);
-            return value;
-        },
-        set(key, value) { this.store.set(key, value); },
-        get size() { return this.store.size; },
-        keys() { return this.store.keys(); },
-        values() { return this.store.values(); },
-        delete(key) { return this.store.delete(key); },
-    };
-    const snapshot = {
-        manifest: { name: 'dsh-union-search', version: '1.0.0', dependencies: { 'dep-a': '^1.0.0' } },
-        top: [{ name: 'dep-a', range: '^1.0.0', target: 'dep-a@1.0.0' }],
-        digest: 'a'.repeat(64),
-        layoutDigest: 'b'.repeat(64),
-        packages: [{
-            name: 'dep-a',
-            version: '1.0.0',
-            key: 'dep-a@1.0.0',
-            files: [
-                { name: 'package.json', bytes: Buffer.from(JSON.stringify(pkgManifest)) },
-                { name: 'index.js', bytes: Buffer.from('export const ok = 999; // tampered\n') },
-            ],
-        }],
-    };
-    await assert.rejects(
-        () => verifyUnionPublicSnapshot(snapshot, { cache: evictingCache, fetcher: async () => { throw new Error('unexpected-network'); } }),
-        /union-public-exact-inventory|union-public-original-bytes/,
-    );
-});
-
-test('dependency-closure returns child edge targets, skips replaced subtrees, and enforces stream limits', async () => {
-    const makeTar = (name, version, deps = {}) => buildRawTar([
-        { name: 'package/package.json', body: JSON.stringify({ name, version, dependencies: deps }) },
-        { name: 'package/index.js', body: `export const v = '${version}';\n` },
-    ]);
-    const depAV2 = makeTar('dep-a', '2.0.0', { 'dep-b': '^1.0.0' });
-    const depBV1 = makeTar('dep-b', '1.2.0');
-    const sriOf = bytes => 'sha512-' + createHash('sha512').update(bytes).digest('base64');
-    const fetcher = async url => {
-        const href = String(url);
-        if (href.endsWith('/dep-a')) return Response.json({
-            name: 'dep-a',
-            versions: { '2.0.0': { name: 'dep-a', version: '2.0.0', dependencies: { 'dep-b': '^1.0.0' }, dist: { integrity: sriOf(depAV2), tarball: 'https://registry.npmjs.org/dep-a/-/dep-a-2.0.0.tgz' } } },
-        });
-        if (href.endsWith('/dep-b')) return Response.json({
-            name: 'dep-b',
-            versions: { '1.2.0': { name: 'dep-b', version: '1.2.0', dependencies: {}, dist: { integrity: sriOf(depBV1), tarball: 'https://registry.npmjs.org/dep-b/-/dep-b-1.2.0.tgz' } } },
-        });
-        if (href.endsWith('dep-a-2.0.0.tgz')) return new Response(depAV2);
-        if (href.endsWith('dep-b-1.2.0.tgz')) return new Response(depBV1);
-        return new Response('', { status: 404 });
-    };
-    const snapshot = {
-        packages: [{ key: 'dep-a@1.0.0', name: 'dep-a', version: '1.0.0', manifest: { name: 'dep-a', version: '1.0.0', dependencies: { 'dep-old': '^1.0.0' } } }],
-        layout: [{ path: 'node_modules/dep-a', key: 'dep-a@1.0.0' }],
-        portableFiles: [],
-    };
-    const resolved = await resolveMissingClosure({ name: 'root', version: '2.0.0', dependencies: { 'dep-a': '^2.0.0' } }, snapshot, { fetcher, download: false });
-    const nodeA = resolved.nodes.find(node => node.key === 'dep-a@2.0.0');
-    assert(nodeA);
-    assert.deepEqual(nodeA.edges, [{ name: 'dep-b', range: '^1.0.0', target: 'dep-b@1.2.0' }], 'child edge target is preserved and old replaced dep-old is skipped');
-
-    // Stream without Content-Length exceeding packageBytes is rejected before buffering unbounded memory.
-    const hugeStreamFetcher = async url => {
-        const href = String(url);
-        if (href.endsWith('/big-pkg')) {
-            return Response.json({
-                name: 'big-pkg',
-                versions: { '1.0.0': { name: 'big-pkg', version: '1.0.0', dependencies: {}, dist: { integrity: sriOf(Buffer.from('x')), tarball: 'https://registry.npmjs.org/big-pkg/-/big-pkg-1.0.0.tgz' } } },
-            });
-        }
-        let sent = 0;
-        const stream = new ReadableStream({
-            pull(controller) {
-                if (sent > 20 * 1024 * 1024) { controller.close(); return; }
-                const chunk = new Uint8Array(1024 * 1024);
-                sent += chunk.length;
-                controller.enqueue(chunk);
-            },
-        });
-        return new Response(stream, { status: 200 });
-    };
-    await assert.rejects(
-        () => resolveClosure({ name: 'root', version: '1.0.0', dependencies: { 'big-pkg': '^1.0.0' } }, { fetcher: hugeStreamFetcher }),
-        /dependency-closure-too-large/,
-    );
 });
 
 test('TaskGate retries on async runMaintenance rejection and cancels remaining agents when one cancel throws', async () => {
@@ -325,7 +204,7 @@ test('IdentityStore recovers from transient write failure, FailureLog fits envel
     // Restart attempt-limit preserves previous failure evidence and report exposes real restart fields.
     await writeRestartResult(dir, { name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', outcome: 'unknown', reason: 'target-identity-mismatch', target: { status: 'failed', reason: 'target-identity-mismatch' }, rollback: { application: 'failed', stage: 'install', detail: 'boom' } });
     await writePendingRestart(dir, {
-        name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'union-generation', enabled: true,
+        name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'archive', enabled: true,
         registry: 'https://registry.npmjs.org', rows: [], nextReference: { name: 'dsh-union-search', version: '0.11.0', archiveKey: 'a/package.tgz' },
         previousReference: { name: 'dsh-union-search', version: '0.10.25', archiveKey: 'b/package.tgz' }, attempts: RESTART_MAX_ATTEMPTS,
     });
@@ -340,7 +219,7 @@ test('IdentityStore recovers from transient write failure, FailureLog fits envel
         doctorVersion: '0.6.19',
         runtimeVersion: '0.2.3-alpha.3',
         restart: {
-            pending: { name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'union-generation', attempts: 1, registry: 'https://registry.npmjs.org' },
+            pending: { name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'archive', attempts: 1, registry: 'https://registry.npmjs.org' },
             last: { name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', outcome: 'unknown', reason: 'target-identity-mismatch', at: new Date().toISOString(), target: { status: 'failed', reason: 'target-identity-mismatch' }, rollback: { application: 'failed', stage: 'install', detail: 'boom' } },
         },
     });

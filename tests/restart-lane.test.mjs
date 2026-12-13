@@ -28,11 +28,11 @@ async function fixture({ verified = true, rollback = { application: 'applied', s
         snapshot: async () => ({ bundles: [bundle], rows: [{ patchId: 'web-search-free', moduleName: 'dsh-union-search', enabled: true, fiberPhase: 'active' }] }),
         resolvePackage: async () => join(root, 'package'),
         expectedHostState: () => ({ verified: true, status: 'active', activeRows: 1, totalRows: 1 }),
-        verifyRunningGeneration: async (_directory, ref) => verified || ref?.version === '0.10.25',
-        unionStager: {
-            root, verifyInstalledArchive: async ref => { if (!verified && ref?.version === '0.11.0') throw Error('owned bytes differ'); }, reopen,
+        stager: {
+            root,
+            verifyInstalledArchive: async ref => { if (!verified && ref?.version === '0.11.0') throw Error('owned bytes differ'); },
+            reopen,
         },
-        stager: { verifyInstalledArchive: async () => {}, reopen },
         manager: {
             removeBundle: async () => { calls.push(['remove']); bundle = { ...bundle, installed: false }; return { application: 'applied', changed: true }; },
             installBundle: async (path, options) => {
@@ -47,7 +47,7 @@ async function fixture({ verified = true, rollback = { application: 'applied', s
     return { root, service, calls, cleanup };
 }
 
-const record = (overrides = {}) => ({ name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'union-generation',
+const record = (overrides = {}) => ({ name: 'dsh-union-search', from: '0.10.25', to: '0.11.0', installMode: 'archive',
     enabled: true, rows: [{ id: 'web-search-free', name: 'dsh-union-search' }], nextReference: reference('0.11.0'), previousReference: reference('0.10.25'), ...overrides });
 
 test('a pending handoff round-trips, is bounded and ignores a corrupt record', async () => {

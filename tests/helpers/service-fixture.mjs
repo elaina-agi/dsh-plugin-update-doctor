@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { RegistryStager } from '../../lib/staging.js';
 import { DoctorService } from '../../lib/service.js';
 import { TaskGate } from '../../lib/task-gate.js';
-import { archiveEntries } from '../../lib/generation.js';
+import { archiveEntries } from '../../lib/tar.js';
 
 export function tar(entries) {
     const parts = [];

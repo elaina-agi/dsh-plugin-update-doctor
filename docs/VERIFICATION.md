@@ -1,14 +1,18 @@
 # 验证记录与支持边界
 
-## v0.7.0：三条精简车道，不再审查上游形态
+## v0.7.0：三条精简车道、通用版本豁免与秒级扫描
 
-- 删除 Union 依赖隔离重打包（`union-*` 8 个模块、`dependency-closure`、`dependency-generation-policy`）与 WSL 代际重打包（`generation`、`wsl-proof`、`wsl-policy`、`wsl-lane`、`wsl-outcome`、`running-generation`），共 16 个模块；`service.js`、HTTP 路由、`restart-lane.js` 与身份存储同步移除对应分支。插件行数从约 6.6 万字符的核心降到「普通 npm / 结构型覆盖 / 自更新」三条。
+- 删除 Union 依赖隔离重打包（`union-*` 8 个模块、`dependency-closure`、`dependency-generation-policy`）与 WSL 代际重打包（`generation`、`wsl-proof`、`wsl-policy`、`wsl-lane`、`wsl-outcome`、`running-generation`），共 16 个模块；`service.js`、HTTP 路由、`restart-lane.js` 与身份存储同步移除对应分支，并清理面板中已下线的「退出后更新」界面代码，收口为「普通 npm / 结构型 / 自更新」三条车道。
 - 安装前只保留四条不变量：公开来源（npm／npmmirror／固定提交）、包名+版本+SRI/SHA-256、归档安全解包、patch 可解析且不改动恢复控制面（`plugin-manager`、`plugin-update-doctor`）；本包点名的行必须解析到包内真实文件。抑制哪些基础行、新增多少行、`bin`、依赖与 peer 范围一律只记录不拒绝。
-- 结构型插件（patch 含 `override`）改为**用未修改的公开原包直接覆盖安装**，不再先卸载：卸载会唤醒被抑制的基础提供者并触发重复注册。失败用上一版原包覆盖回去。staging 产物与 npm 发布字节完全一致（`sha256 === originalSha256`），不再生成 `g/<hash>` 目录。
-- 真实归档只读复核（本次改动后实测）：`dsh-plugin-wsl-env` `0.31.0`、`0.34.1`、`0.35.1` 全部通过新路径，识别为结构型（16/18 行、5 个 override）。改动前 `0.34.1`／`0.35.1` 分别被 `unexpected-wsl-core-override` 与 `wsl-package-resolution-contract-changed` 拒绝。
-- 普通 npm 车道新增本地兜底：宿主自己的回滚也失败时（网络或镜像问题），用已暂存的上一版原包装回，来源标记为临时本地归档并可再迁移；装不回则保持 `unknown`，不谎报成功。
-- 全量回归（Node 24、并发 2）**435 项：434 通过、1 项未通过**；未通过仍是历史中同一个 Windows Restart Manager 用例（启动会话返回代码 29）。删除 16 个已下线的测试文件，新增 `tests/archive-guard.test.mjs`（最小预检、结构型识别、覆盖升级与覆盖回滚）与 `tests/registry-fallback.test.mjs`（本地兜底三分支）。
-- 限制（诚实记录）：**尚未在真实 Desktop 面板上把 WSL 从 `0.31.0` 更新到 `0.35.1`**；覆盖安装路径由单元测试与真实归档只读检查覆盖，重复注册竞态是否真的不会发生，仍需一次真实宿主验证。面板里“退出后更新”整段的 UI 代码仍然存在但已不可触发（后端车道已删除），等浏览器验收时一并清理。
+- 结构型插件（patch 含 `override`）改为直接覆盖安装**未修改的公开原包**，不再先卸载，也不再生成 `g/<hash>` 目录；普通与结构型 npm 插件升级与退回均优先走官方 `registry-spec` 保留 npm 来源，仅在网络/npm 退回未能把精确旧版装上磁盘时降级用本地已核验旧版原包 `.tgz` 覆盖兜底。面板新增「退回上一版本」入口与不撤销数据的风险确认。
+- 新增两层通用版本豁免：自动尊重当前 profile 已有官方豁免；对 `no-compatible-version` 候选提供单插件「风险升级」入口（不进入批量勾选），须在独立弹窗中显式勾选风险确认后通过官方 `pluginManager.setVersionExemption` 授予单次精确版本豁免，明确失败且目标未装入磁盘时自动撤销新增豁免。
+- 扫描提速：查询源为受认可公开源时直接并发单次 HTTP GET 拉取 packument（吃本地代理、0 个 `pnpm view` 子进程），移除扫描期双包下载与逐字节比对，整包安全守卫收口到准备阶段并行下载。真实网络三插件全扫：`registry.npmmirror.com` 约 151 ms、`registry.npmjs.org` 约 1,565 ms。
+- 隔离真宿主实测（本机 DSH `0.3.0-rc.1` / Electron `44.11.5` / `hmr: true`，独立临时 `DSH_HOME`）：
+  - `dsh-trust-check` `0.2.6 → 0.2.8 → 0.2.6` 全程 `applied`，保留 npm 来源；
+  - `dsh-plugin-wsl-env` 原版 `0.31.0 → 0.35.1 → 0.31.0` 全程 `applied`（18/18 与 16/16 行活跃），未触发重复注册竞态，保留 npm 来源；
+  - `dsh-union-search` 两阶段跨进程实测：`0.41.2 → 0.41.4` 显式风险豁免升级 `applied`（1/1 活跃、保留 npm 来源），重启进程后一键退回 `0.41.2` `applied`（1/1 活跃、保留 npm 来源）。
+- 全量回归（Node 24.21.0、并发 2）**471 项：470 通过、1 项未通过**；未通过仍是历史中同一个 Windows Restart Manager 用例（启动会话返回代码 29）。新增 `tests/archive-guard.test.mjs`、`tests/registry-fallback.test.mjs`、`tests/rollback.test.mjs`、`tests/incompatible-exemption.test.mjs` 等多组回归覆盖。
+- 限制（诚实记录）：旧版更新器遗留的本地派生代际（含 `g/<hash>` 目录）仍需通过官方管理器重装一次 npm 原版后再走在线更新；**尚未在真实 Desktop 面板上**完成浏览器人工点击与视觉验收（面板渲染与交互由组件树、路由及隔离真宿主接口测试覆盖）。
 
 ## 开发分支：隔离插件退出后更新与归档维护
 

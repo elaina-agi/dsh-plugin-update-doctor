@@ -32,7 +32,7 @@ Click **Install**. Then open **Plugin online updates** in the sidebar; enable th
 
 ### Requirements
 
-- **Windows x64 only.** The declared DSH compatibility range is `>=0.2.2-rc.3 <0.3.0`. The Node.js runtime used by DSH must be version 24 or later.
+- **Windows x64 only.** The declared DSH compatibility range is `>=0.2.2-rc.3 <0.4.0`. The Node.js runtime used by DSH must be version 24 or later.
 - The optional file-use check needs .NET Framework 4.x and permission to run its helper. If the check is unavailable, that does not rule out file locks.
 - The panel follows the DSH language setting. Choose **Settings → General → Language → English** to use the English interface. The same package also supports Simplified Chinese.
 
@@ -40,21 +40,22 @@ Click **Install**. Then open **Plugin online updates** in the sidebar; enable th
 
 1. **Check for releases.** Click **Check all updates**. The list distinguishes a newer release from an update you can actually select. Nothing is selected automatically.
 2. **Select and confirm.** Choose up to 20 eligible plugins and click **Update selected**. To update the updater itself, select it on its own. For a regular batch, leave **Wait for current tasks to finish naturally (Default)** selected and click **Confirm and wait for idle**. If you explicitly choose to stop running Agent tasks, queued inputs may be cleared, but completed work is not undone.
-3. **Review each result.** The installed version, Host activation, and web components are checked separately. A failure or required restart stops later items in the batch. DSH does not restart automatically. If a result is unknown, check the installed state before trying again.
-4. **Expand a row when it feels slow.** Each expanded result shows how long the updater's own pre-install checks, the Host's remove/install/reload, and the post-install verification took. The Host and pnpm usually dominate; the updater does not skip checks to look faster.
+3. **Roll back or explicitly update an incompatible release.** After a successful update, eligible rows offer **Roll back to previous version** (restoring only the package version, not plugin settings or data). If only an incompatible newer release exists, it stays excluded from batches, and a single-plugin **Risk update** entry lets you explicitly check the risk acknowledgement in a dedicated dialog to grant an exact-version exemption through the official manager (automatically revoked if the install fails without leaving the target installed).
+4. **Review each result.** The installed version, Host activation, and web components are checked separately. A failure or required restart stops later items in the batch. DSH does not restart automatically. If a result is unknown, check the installed state before trying again.
+5. **Expand a row when it feels slow.** Each expanded result shows how long the updater's own pre-install checks, the Host's remove/install/reload, and the post-install verification took. Version scanning fetches public registry metadata directly and defers archive verification to the parallel prepare phase; the Host and pnpm usually dominate, and the updater does not skip checks to look faster.
 
 ## Supported updates
 
 | Installation | What to expect |
 | --- | --- |
 | **Public npm plugins** | The updater checks the old and new archives, then asks the official manager to install the exact target version while keeping the npm source. The manager downloads the package again. This is not an atomic replacement, and rollback is not guaranteed. |
-| **Plugins blocked from online replacement** | **Update after restarting DSH**, when offered, schedules installation for the next full Desktop start within 24 hours. Quit from the system tray, then reopen; no command is needed. Other cases may offer **Check manual update**, which gives official Desktop CLI instructions instead. |
+| **Plugins blocked from online replacement** | When offered, **Check manual update** provides verified official Desktop CLI instructions instead of installing automatically. |
 | **Plugins with dependencies (such as Union Search)** | Same lane as any npm plugin: the official manager installs the npm spec and the package manager resolves dependencies. Dependencies are no longer re-packed into a local archive. |
-| **Plugins that reshape Host base rows (such as WSL)** | The unmodified published archive is installed over the running copy, without deselecting it first — a deselect restores the suppressed base services, which is exactly the duplicate-registration race. Version, bytes and expected Host rows are verified afterwards; otherwise the previous archive is installed back. |
+| **Plugins that reshape Host base rows (such as WSL)** | The unmodified published archive is installed over the running copy, without deselecting it first — a deselect restores the suppressed base services, which is exactly the duplicate-registration race. Public npm upgrades and rollbacks prefer keeping the npm source, with verified local archive fallback only when needed; version, bytes and expected Host rows are verified afterwards. |
 | **The updater itself** | Eligible npm installations and supported installations pinned to a full GitHub commit use a separate confirmation. Local file and linked installations cannot self-update. |
 | **Private sources, local configuration bundles, and protected plugins** | These are not included in regular public npm batches. A local MCP bundle can appear in the installed list without having an online version to check. |
 
-Before an install the updater checks four things only: the source is public, the package name/version/bytes match, the archive unpacks safely, and the patch parses without touching the recovery control plane. It no longer reviews what a given upstream version looks like: which base rows are suppressed, how many rows exist, `bin`, dependencies and peer ranges are data. Limits the Host owns — incompatible versions, install-script approval, read-only management packages — are not overridden. The updater never forcibly unlocks files, terminates processes, or requests version exemptions.
+Before an install the updater checks four things only: the source is public, the package name/version/bytes match, the archive unpacks safely, and the patch parses without touching the recovery control plane. It no longer reviews what a given upstream version looks like: which base rows are suppressed, how many rows exist, `bin`, dependencies and peer ranges are data. Limits the Host owns — install-script approval, read-only management packages — are not overridden. The updater never forcibly unlocks files, terminates processes, or grants automatic/batch version exemptions (single-plugin incompatible updates require explicit per-version risk confirmation in the panel).
 
 ## Troubleshooting
 

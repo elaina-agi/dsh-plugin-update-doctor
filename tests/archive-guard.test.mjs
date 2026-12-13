@@ -25,34 +25,32 @@ const tar = entries => {
     return gzipSync(Buffer.concat(parts));
 };
 const namesOf = entries => new Set(entries.map(([name]) => name));
+const patchesOf = (...texts) => texts.map((text, index) => ({ file: `package/cordis.patch.yml` + (index ? `.${index}` : ''), text }));
+const one = (...texts) => patchesOf(...texts);
 const manifestOf = (version, exports = { './feature': './lib/feature.js' }, extra = {}) => ({
     name: 'sample', version, exports, dsh: { bundle: { patch: 'cordis.patch.yml' } }, ...extra,
 });
 
 test('an insert-only patch records its rows and only checks that they can load', () => {
     const manifest = manifestOf('1.0.0');
-    const guarded = guardArchive(manifest, { texts: ['- insert:\n    - id: sample-feature\n      name: sample/feature\n'], names: namesOf([['package/lib/feature.js', 'x']]) });
+    const guarded = guardArchive(manifest, { patches: one('- insert:\n    - id: sample-feature\n      name: sample/feature\n'), names: namesOf([['package/lib/feature.js', 'x']]) });
     assert.equal(guarded.structural, false);
     assert.deepEqual(guarded.rows, [{ id: 'sample-feature', name: 'sample/feature' }]);
     assert.deepEqual(guarded.modules, [{ id: 'sample-feature', name: 'sample/feature', owner: 'package' }]);
     // A package that ships no exports map is recorded instead of being refused.
     const legacy = { name: 'sample', version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } };
-    assert.deepEqual(guardArchive(legacy, { texts: ['- insert:\n    - id: legacy\n      name: sample/main\n'], names: namesOf([]) }).modules,
+    assert.deepEqual(guardArchive(legacy, { patches: one('- insert:\n    - id: legacy\n      name: sample/main\n'), names: namesOf([]) }).modules,
         [{ id: 'legacy', name: 'sample/main', owner: 'package-unlisted' }]);
 });
 
 test('a structural patch is guarded, not judged: any base row may be reshaped', () => {
-    // A future upstream may suppress a provider this build never heard of, drop a
-    // suppression it used to need, and add rows: none of that is a refusal reason.
     const manifest = manifestOf('2.0.0', { './sandbox-provider': './lib/sandbox-provider.js' }, { bin: { sample: './scripts/doctor.mjs' } });
     const names = namesOf([
         ['package/package.json', '{}'],
         ['package/lib/sandbox-provider.js', 'export {}'],
         ['package/scripts/doctor.mjs', '#!/usr/bin/env node'],
     ]);
-    const guarded = guardArchive(manifest, { texts: [
-        '- id: sandbox\n  disabled: true\n- insert:\n    - id: sample-sandbox\n      name: sample/sandbox-provider\n',
-    ], names });
+    const guarded = guardArchive(manifest, { patches: one('- id: sandbox\n  disabled: true\n- insert:\n    - id: sample-sandbox\n      name: sample/sandbox-provider\n'), names });
     assert.equal(guarded.structural, true);
     assert.deepEqual(guarded.overrides, [{ id: 'sandbox', disabled: true }]);
     assert.deepEqual(guarded.modules, [{ id: 'sample-sandbox', name: 'sample/sandbox-provider', owner: 'package' }]);
@@ -60,23 +58,46 @@ test('a structural patch is guarded, not judged: any base row may be reshaped', 
 
 test('the control plane stays out of reach of any structural patch', () => {
     for (const id of CONTROL_PLANE_ROWS) {
-        assert.throws(() => guardArchive(manifestOf('2.0.0'), { texts: [`- id: ${id}\n  disabled: true\n`], names: namesOf([]) }), /control-plane-patch-refused/);
-        assert.throws(() => guardArchive(manifestOf('2.0.0'), { texts: [`- insert:\n    - id: ${id}\n      name: sample\n`], names: namesOf([]) }), /control-plane-patch-refused/);
+        assert.throws(() => guardArchive(manifestOf('2.0.0'), { patches: one(`- id: ${id}\n  disabled: true\n`), names: namesOf([]) }), /control-plane-patch-refused/);
+        assert.throws(() => guardArchive(manifestOf('2.0.0'), { patches: one(`- insert:\n    - id: ${id}\n      name: sample\n`), names: namesOf([]) }), /control-plane-patch-refused/);
     }
 });
 
 test('a row this package names must resolve to a file this package ships', () => {
     const manifest = manifestOf('2.0.0');
-    const base = ['- insert:\n    - id: sample-feature\n      name: sample/missing\n'];
-    assert.throws(() => guardArchive(manifest, { texts: base, names: namesOf([['package/lib/feature.js', 'x']]) }), /unlisted-bundle-module/);
+    const row = '- insert:\n    - id: sample-feature\n      name: sample/missing\n';
+    assert.throws(() => guardArchive(manifest, { patches: one(row), names: namesOf([['package/lib/feature.js', 'x']]) }), /unlisted-bundle-module/);
     const exported = { ...manifest, exports: { './missing': './lib/missing.js' } };
-    assert.throws(() => guardArchive(exported, { texts: base, names: namesOf([['package/lib/feature.js', 'x']]) }), /missing-bundle-module/);
-    assert.equal(guardArchive(exported, { texts: base, names: namesOf([['package/lib/missing.js', 'x']]) }).modules[0].owner, 'package');
+    assert.throws(() => guardArchive(exported, { patches: one(row), names: namesOf([['package/lib/feature.js', 'x']]) }), /missing-bundle-module/);
+    assert.equal(guardArchive(exported, { patches: one(row), names: namesOf([['package/lib/missing.js', 'x']]) }).modules[0].owner, 'package');
     // A Host-owned row is recorded, never resolved inside this package.
-    const foreign = guardArchive(manifest, { texts: ['- insert:\n    - id: preset\n      name: "@deepseek-ai/dsh-agent-preset"\n'], names: namesOf([]) });
+    const foreign = guardArchive(manifest, { patches: one('- insert:\n    - id: preset\n      name: "@deepseek-ai/dsh-agent-preset"\n'), names: namesOf([]) });
     assert.deepEqual(foreign.modules, [{ id: 'preset', name: '@deepseek-ai/dsh-agent-preset', owner: 'external' }]);
-    assert.equal(exportTargetOf(manifest, 'sample/feature'), 'lib/feature.js');
+});
+
+test('an exports pattern answers only the subpaths it actually matches', () => {
+    const manifest = { name: 'sample', version: '1.0.0', exports: { './locale/*.json': './locale/*.json', './feature': './lib/feature.js' } };
+    assert.deepEqual(exportTargetOf(manifest, 'sample/locale/zh.json'), { targets: ['locale/zh.json'] });
+    assert.deepEqual(exportTargetOf(manifest, 'sample/feature'), { targets: ['lib/feature.js'] });
+    // The pattern must not bless an unrelated subpath.
     assert.equal(exportTargetOf(manifest, 'sample/other'), undefined);
+    assert.throws(() => guardArchive(manifest, { patches: one('- insert:\n    - id: l\n      name: sample/locale/en.json\n'), names: namesOf([['package/lib/feature.js', 'x']]) }), /missing-bundle-module/);
+    assert.equal(guardArchive(manifest, { patches: one('- insert:\n    - id: l\n      name: sample/locale/en.json\n'), names: namesOf([['package/locale/en.json', 'x']]) }).modules[0].owner, 'package');
+    // A top-level condition object describes the root entry only.
+    const conditions = { name: 'sample', version: '1.0.0', exports: { import: './lib/index.js', default: './lib/index.cjs' } };
+    assert.deepEqual(exportTargetOf(conditions, 'sample').targets, ['lib/index.js', 'lib/index.cjs'], 'every condition is a candidate');
+    assert(guardArchive({ name: 'sample', version: '1.0.0', exports: conditions.exports, dsh: { bundle: { patch: 'cordis.patch.yml' } } },
+        { patches: one('- insert:\n    - id: s\n      name: sample\n'), names: namesOf([['package/lib/index.cjs', 'x']]) }).modules[0].owner === 'package',
+        'a package that ships only the default condition still passes');
+    assert.equal(exportTargetOf(conditions, 'sample/feature'), undefined);
+});
+
+test('a ./ relative row is resolved against the patch that declares it', () => {
+    const manifest = manifestOf('1.0.0', undefined);
+    const patch = { file: 'package/patches/extra.yml', text: '- insert:\n    - id: local\n      name: ./row.js\n' };
+    assert.throws(() => guardArchive(manifest, { patches: [patch], names: namesOf([['package/row.js', 'x']]) }), /missing-bundle-module/);
+    assert.equal(guardArchive(manifest, { patches: [patch], names: namesOf([['package/patches/row.js', 'x']]) }).modules[0].owner, 'package');
+    assert.throws(() => guardArchive(manifest, { patches: [{ file: 'package/p.yml', text: '- insert:\n    - id: up\n      name: ../../escape.js\n' }], names: namesOf([]) }), /missing-bundle-module/);
 });
 
 test('staging keeps structural archives byte-identical and records the guard evidence', async t => {
@@ -124,23 +145,65 @@ test('a structural update installs over the target and restores by installing th
         hostStep: async (_item, work) => work(),
         verifyInstalled: async (_item, _reference, result) => result,
         completeResult: async result => result,
+        recordRestartHandoff: async () => { calls.push('handoff'); },
         manager: {
             removeBundle: async () => { calls.push('remove'); return { application: 'applied' }; },
             installBundle: async (path, options) => { calls.push('install:' + options.expected.version); return replies.shift(); },
         },
     };
-    const item = { name: 'sample', from: '1.0.0', to: '2.0.0', enabled: true, fingerprint: 'fp', nextReference: { archiveKey: 'n/package.tgz' }, previousReference: { archiveKey: 'p/package.tgz' } };
+    const makeItem = () => ({ name: 'sample', from: '1.0.0', to: '2.0.0', enabled: true, fingerprint: 'fp', nextReference: { archiveKey: 'n/package.tgz' }, previousReference: { archiveKey: 'p/package.tgz' } });
     const job = { id: 'job-1' };
     const next = { archivePath: 'staged/next/package.tgz', version: '2.0.0' };
     const previous = { archivePath: 'staged/previous/package.tgz', version: '1.0.0' };
-    const stopped = await performStructuralUpdate(service, job, item, next, previous);
-    assert.equal(stopped, false);
+
+    const item = makeItem();
+    assert.equal(await performStructuralUpdate(service, job, item, next, previous), false);
     assert.equal(item.status, 'updated');
     assert.deepEqual(calls, ['install:2.0.0'], 'never deselects the bundle that suppresses base providers');
 
     calls.length = 0; item.status = undefined;
-    const failing = await performStructuralUpdate(service, job, item, next, previous);
-    assert.equal(failing, true);
-    assert.deepEqual(calls, ['install:2.0.0', 'install:1.0.0'], 'failure is undone by installing the exact previous archive');
+    assert.equal(await performStructuralUpdate(service, job, item, next, previous), true);
+    assert.deepEqual(calls, ['install:2.0.0', 'install:1.0.0'], 'a known rejection is undone by installing the exact previous archive');
     assert.equal(item.restore.application, 'applied');
+    assert.equal(item.restoreVerification, undefined, 'the restore verification lives on the restore, not the target');
+});
+
+test('an unknown structural result is never overwritten and a restart handoff is not rolled back', async () => {
+    const calls = [];
+    const outcomes = [
+        () => { throw new Error('connection lost'); },
+        () => ({ application: 'restart-required' }),
+    ];
+    const service = {
+        redact: value => String(value),
+        identities: { prepare: async () => {} },
+        recoveryFor: () => null,
+        fingerprint: () => 'fp',
+        snapshot: async () => ({ bundles: [{ name: 'sample', version: '1.0.0' }] }),
+        hostStep: async (_item, work) => work(),
+        verifyInstalled: async (_item, _reference, result) => result,
+        completeResult: async result => result,
+        recordRestartHandoff: async () => { calls.push('handoff'); },
+        manager: {
+            removeBundle: async () => { calls.push('remove'); return { application: 'applied' }; },
+            installBundle: async () => { calls.push('install'); return outcomes.shift()(); },
+        },
+    };
+    const makeItem = () => ({ name: 'sample', from: '1.0.0', to: '2.0.0', enabled: true, fingerprint: 'fp', nextReference: { archiveKey: 'n/package.tgz' }, previousReference: { archiveKey: 'p/package.tgz' } });
+    const job = { id: 'job-1' };
+    const next = { archivePath: 'staged/next/package.tgz', version: '2.0.0' };
+    const previous = { archivePath: 'staged/previous/package.tgz', version: '1.0.0' };
+
+    const thrown = makeItem();
+    await performStructuralUpdate(service, job, thrown, next, previous);
+    assert.equal(thrown.status, 'unknown');
+    assert.deepEqual(calls, ['install'], 'an exception is an unknown outcome: nothing is restored over it');
+    assert.equal(thrown.restore, undefined);
+
+    calls.length = 0;
+    const deferred = makeItem();
+    await performStructuralUpdate(service, job, deferred, next, previous);
+    assert.equal(deferred.status, 'restart-required');
+    assert.deepEqual(calls, ['install', 'handoff'], 'the target the Host already wrote is verified at the next start, not undone');
+    assert.equal(deferred.restore, undefined);
 });

@@ -50,14 +50,17 @@ test('no newer source version is independent of dependency and mirror eligibilit
     assert.equal(row.latestVersion,null); assert(row.reasons.includes('dependency-graph-update-requires-separate-review'));
 });
 
-test('WSL discovery alone cannot replace mandatory archive structural inspection', async () => {
+test('no package name carries its own discovery rule: WSL is judged like any bundle', async () => {
+    // A structural bundle is admitted by the generic read-only package preflight
+    // (`inspectPackage`), not by a per-name archive policy. Discovery alone therefore
+    // reports the published candidate and leaves the archive check to that preflight.
     const row={...summary,name:'dsh-plugin-wsl-env',version:'0.26.2'};
     const manager={listVersions:async()=>({status:'listed',registry:PUBLIC,versions:[{version:'0.29.0',bundle:true}]})};
     const [answer]=await scanUpdates(manager,[row]);
     assert.equal(answer.latestVersion,'0.29.0'); assert.equal(answer.versionStatus,'available');
-    assert.equal(answer.updateStatus,'blocked'); assert.equal(answer.canUpdate,false);
-    assert(answer.reasons.includes('wsl-archive-preflight-unavailable'));
-    // Metadata recognizes the route; source/structure permission comes only from archive inspection.
+    assert.equal(answer.updateStatus,'available'); assert.equal(answer.canUpdate,true);
+    assert.equal(answer.reasons.some(reason=>reason.startsWith('wsl-')),false);
+    // The target manifest still cannot validate the currently installed version.
     const targetMetadata={name:row.name,version:'0.29.0'};
     assert.equal(onlineSafety({...row,update:'registry',removable:true,availability:'profile'},targetMetadata).permitted,false,'A target manifest cannot validate the currently installed version');
     assert.equal(onlineSafety({...row,version:'0.29.0',update:'registry',removable:true,availability:'profile'},targetMetadata).permitted,true);

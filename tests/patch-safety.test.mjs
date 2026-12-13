@@ -51,12 +51,19 @@ test('the standard channel records existing-row overrides instead of refusing th
     assert.deepEqual(parsed.rows, [{ id: 'sample-feature', name: 'sample' }]);
     assert.deepEqual(parsed.overrides, [{ id: 'hmr', disabled: false, config: { base: { __declarativeJs: 'process.getBuiltinModule("node:url").pathToFileURL(process.cwd()).href' }, root: [] } }]);
     // Override shape stays bounded: no insert, no foreign keys, no duplicates, no non-object config.
-    assert.throws(() => inspectPatchEntries(['- id: hmr\n  name: x\n'], 'sample', { allowOverride: true }), /row-override/);
+    // `name` is legitimate: a bundle may point an existing row at its own module.
+    assert.deepEqual(inspectPatchEntries(['- id: terminal-controller\n  name: sample/terminal\n'], 'sample', { allowOverride: true }).overrides,
+        [{ id: 'terminal-controller', name: 'sample/terminal' }]);
+    assert.throws(() => inspectPatchEntries(['- id: hmr\n  group: true\n'], 'sample', { allowOverride: true }), /row-override/);
     assert.throws(() => inspectPatchEntries(['- id: hmr\n  config: 1\n'], 'sample', { allowOverride: true }), /row-override/);
     assert.throws(() => inspectPatchEntries(['- id: hmr\n  disabled: true\n- id: hmr\n  disabled: false\n'], 'sample', { allowOverride: true }), /row-override/);
     assert.throws(() => inspectPatchEntries(['- id: "bad id"\n  disabled: true\n'], 'sample', { allowOverride: true }), /row-override/);
-    // An override does not admit a package that declares no row of its own.
-    assert.throws(() => inspectPatchEntries(['- id: hmr\n  disabled: true\n'], 'sample', { allowOverride: true }), /empty-plugin-bundle/);
+    // A patch that only reshapes an existing row is a legitimate shape, not an empty
+    // bundle: the caller decides what that means for its route.
+    assert.deepEqual(inspectPatchEntries(['- id: hmr\n  disabled: true\n'], 'sample', { allowOverride: true }),
+        { rows: [], overrides: [{ id: 'hmr', disabled: true }] });
+    // Without override support the same patch stays an unsupported shape.
+    assert.throws(() => inspectPatchEntries(['- id: hmr\n  disabled: true\n'], 'sample'), /override/);
 });
 
 test('only a newly gained core capability is a takeover', () => {

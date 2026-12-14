@@ -448,3 +448,70 @@ test('layer 2: failed incompatible update never revokes an exemption that alread
     assert.deepEqual(f.exemptionCalls, [], 'must neither re-grant nor revoke a preexisting exemption');
     assert.deepEqual(f.exemptions['sample-incompatible@2.0.0'], ['0.3.0-rc.1']);
 });
+
+test('installed version incompatible after DSH upgrade still scans as updatable, prepares, and updates to compatible target', async t => {
+    const f = await exemptionFixture(t, {
+        name: 'sample-installed-incompat',
+        incompatibleVersions: new Set(['1.0.0']),
+    });
+    const scan = await f.service.scan();
+    assert.equal(scan.items[0].canUpdate, true);
+    assert.equal(scan.items[0].latestVersion, '2.0.0');
+    assert.deepEqual(scan.items[0].reasons, []);
+    assert.equal(scan.items[0].installedIncompatible?.requirements?.['engines.dsh'], '>=0.1.0-rc.2 <0.3.0-0');
+
+    const plan = await f.service.prepareBatch([{ name: 'sample-installed-incompat', version: '2.0.0' }]);
+    assert.equal(plan.items[0].from, '1.0.0');
+    assert.equal(plan.items[0].to, '2.0.0');
+    const { operationId } = await f.service.commit(plan.ticket, {});
+    await f.service.jobs.get(operationId).work;
+    const record = f.service.operation(operationId).record;
+    assert.equal(record.outcome, 'applied');
+    assert.equal(f.bundles[0].version, '2.0.0');
+
+    // Rolling back from compatible 2.0.0 to still-incompatible 1.0.0 fails with an explicit
+    // incompatibility DoctorError instead of claiming the archive is missing or corrupted.
+    await assert.rejects(
+        () => f.service.prepareRollback('sample-installed-incompat'),
+        error => error?.code === 'rollback-target-incompatible'
+            && /sample-installed-incompat@1\.0\.0/.test(error.message)
+            && /engines\.dsh/.test(error.message)
+            && /0\.3\.0-rc\.1/.test(error.message),
+    );
+});
+
+test('prepareIncompatibleUpdate succeeds when both installed previous and target versions are incompatible', async t => {
+    const f = await exemptionFixture(t, {
+        name: 'sample-both-incompat',
+        incompatibleVersions: new Set(['1.0.0', '2.0.0']),
+    });
+    const scan = await f.service.scan();
+    assert.equal(scan.items[0].installedIncompatible?.requirements?.['engines.dsh'], '>=0.1.0-rc.2 <0.3.0-0');
+    assert.equal(scan.items[0].incompatibleUpdate?.version, '2.0.0');
+    const plan = await f.service.prepareIncompatibleUpdate('sample-both-incompat', '2.0.0');
+    assert.equal(plan.items[0].from, '1.0.0');
+    assert.equal(plan.items[0].to, '2.0.0');
+    const { operationId } = await f.service.commit(plan.ticket, { confirmIncompatibleExemption: true });
+    await f.service.jobs.get(operationId).work;
+    assert.equal(f.service.operation(operationId).record.outcome, 'applied');
+    assert.equal(f.bundles[0].version, '2.0.0');
+});
+
+test('prepareBatch wraps unexpected target staged-version-incompatible as a readable DoctorError', async t => {
+    const f = await exemptionFixture(t, {
+        name: 'sample-target-turns-incompat',
+        incompatibleVersions: new Set(),
+    });
+    await f.service.scan();
+    // Simulate compatibility changing after scan so staging the target rejects it.
+    f.stager.compatibility = manifest => manifest.version === '2.0.0'
+        ? { name: manifest.name, version: manifest.version, runtimeVersion: '0.3.0-rc.2', requirements: { 'engines.dsh': '>=0.1.0-rc.2 <0.3.0-0' }, exempted: false }
+        : undefined;
+    await assert.rejects(
+        () => f.service.prepareBatch([{ name: 'sample-target-turns-incompat', version: '2.0.0' }]),
+        error => error?.code === 'staged-version-incompatible'
+            && /sample-target-turns-incompat@2\.0\.0/.test(error.message)
+            && /engines\.dsh/.test(error.message)
+            && /0\.3\.0-rc\.2/.test(error.message),
+    );
+});

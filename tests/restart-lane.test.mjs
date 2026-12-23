@@ -4,8 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-    RESTART_MAX_ATTEMPTS, clearPendingRestart, pendingRestartPath, readPendingRestart, readRestartResult,
-    resumePendingRestart, writePendingRestart,
+    RESTART_MAX_ATTEMPTS, appendPendingRestart, clearPendingRestart, pendingRestartPath, readPendingRestart,
+    readPendingRestarts, readRestartResult, resumePendingRestart, writePendingRestart,
 } from '../lib/restart-lane.js';
 
 const stageKey = version => version.replaceAll('.', '-');
@@ -174,4 +174,82 @@ test('a pending restore handoff that fails verification stays unknown and does n
         assert.deepEqual(calls, [], 'must not reinstall the rejected version when a restore fails verification');
         assert.equal(await readPendingRestart(root), null);
     } finally { await cleanup(); }
+});
+
+test('multiple pending registry-spec handoffs verify and settle independently after restart', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-restart-multi-'));
+    try {
+        const calls = [];
+        const settled = [];
+        const bundles = [
+            { name: 'plugin-a', version: '1.1.0', installed: true, enabled: true, update: 'registry', source: 'plugin-a@1.1.0' },
+            { name: 'plugin-b', version: '1.1.0', installed: true, enabled: true, update: 'registry', source: 'plugin-b@1.1.0' },
+        ];
+        const refOf = (name, ver) => ({
+            name, version: ver, archiveKey: `${name}-${stageKey(ver)}/package.tgz`, originalSha256: 'a'.repeat(64),
+            rows: [{ id: `${name}-row`, name }],
+        });
+        const service = {
+            restartRoot: root,
+            fingerprint: bundle => `${bundle.name}@${bundle.version}:${bundle.source}`,
+            snapshot: async () => ({
+                bundles,
+                rows: [
+                    { patchId: 'plugin-a-row', moduleName: 'plugin-a', enabled: true, fiberPhase: 'active' },
+                    { patchId: 'plugin-b-row', moduleName: 'plugin-b', enabled: true, fiberPhase: 'inactive' },
+                ],
+            }),
+            resolvePackage: async name => join(root, name),
+            expectedHostState: (bundle, rows, expectedRows) => {
+                const ok = expectedRows.every(row => rows.some(live => live.patchId === row.id && live.fiberPhase === 'active'));
+                return { verified: ok, status: ok ? 'active' : 'inactive', activeRows: ok ? 1 : 0, totalRows: 1 };
+            },
+            stager: {
+                root,
+                reopen: async ref => ({ name: ref.name, version: ref.version, archivePath: join(root, `${ref.name}-${ref.version}.tgz`) }),
+                verifyInstalledOriginal: async () => {},
+            },
+            manager: {
+                removeBundle: async name => {
+                    calls.push(['remove', name]);
+                    const target = bundles.find(b => b.name === name);
+                    if (target) target.installed = false;
+                    return { application: 'applied', changed: true };
+                },
+                installBundle: async (spec, options) => {
+                    calls.push(['install', spec, options.expected.version]);
+                    const target = bundles.find(b => b.name === options.expected.name);
+                    if (target) Object.assign(target, { installed: true, version: options.expected.version, update: 'registry', source: `${options.expected.name}@${options.expected.version}` });
+                    return { application: 'applied', changed: true };
+                },
+            },
+            identities: {
+                settle: async (name, installed, recovery, rollback) => { settled.push({ name, installed, recovery, rollback }); },
+            },
+        };
+        await appendPendingRestart(root, {
+            name: 'plugin-a', from: '1.0.0', to: '1.1.0', installMode: 'registry-spec', enabled: true,
+            registry: 'https://registry.npmjs.org', rows: [{ id: 'plugin-a-row', name: 'plugin-a' }],
+            nextReference: refOf('plugin-a', '1.1.0'), previousReference: refOf('plugin-a', '1.0.0'),
+        });
+        await appendPendingRestart(root, {
+            name: 'plugin-b', from: '1.0.0', to: '1.1.0', installMode: 'registry-spec', enabled: true,
+            registry: 'https://registry.npmjs.org', rows: [{ id: 'plugin-b-row', name: 'plugin-b' }],
+            nextReference: refOf('plugin-b', '1.1.0'), previousReference: refOf('plugin-b', '1.0.0'),
+        });
+        assert.equal((await readPendingRestarts(root)).length, 2);
+
+        const result = await resumePendingRestart(service);
+        assert.equal(result.outcome, 'rolled-back');
+        assert.deepEqual(result.items.map(item => [item.name, item.outcome]), [
+            ['plugin-a', 'applied'],
+            ['plugin-b', 'rolled-back'],
+        ]);
+        assert.deepEqual(calls, [['remove', 'plugin-b'], ['install', 'plugin-b@1.0.0', '1.0.0']]);
+        assert.equal(settled.find(entry => entry.name === 'plugin-a').installed, null, 'registry-spec stays npm-managed');
+        assert.equal(settled.find(entry => entry.name === 'plugin-a').rollback.installMode, 'registry-spec');
+        assert.equal(settled.find(entry => entry.name === 'plugin-b').installed, null, 'registry rollback preserves npm identity');
+        assert.deepEqual(await readPendingRestarts(root), []);
+        assert.equal((await readRestartResult(root)).items.length, 2);
+    } finally { await rm(root, { recursive: true, force: true }); }
 });

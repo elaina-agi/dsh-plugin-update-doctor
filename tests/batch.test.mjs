@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serviceFixture } from './helpers/service-fixture.mjs';
 import { TaskGate } from '../lib/task-gate.js';
+import { readPendingRestarts, readRestartResult, writePendingRestarts } from '../lib/restart-lane.js';
 
 test('batch confirmation binds preflight archives before one official registry handoff per plugin', async t => {
     const { service, calls } = await serviceFixture(t, { names: ['plugin-a', 'plugin-b'] });
@@ -92,4 +93,120 @@ test('each completed item measures only its own work; the lock failure retains a
     assert.equal(report.operations[0].items[0].diagnostic, 'file-sharing-conflict-observed');
     assert.equal(report.operations[0].items[0].ms, 413);
     assert(!JSON.stringify(report).includes('owned-sensitive'));
+});
+
+test('verified restart-required updates continue the remaining batch and settle together after restart', async t => {
+    const { service, manager, calls } = await serviceFixture(t, { names: ['plugin-a', 'plugin-b', 'plugin-c'] });
+    const update = manager.updateBundle.bind(manager);
+    manager.updateBundle = async (name, version, options) => {
+        const answer = await update(name, version, options);
+        if (name === 'plugin-a' || name === 'plugin-b') {
+            return { ...answer, result: { ...answer.result, application: 'restart-required', changed: true, restartReason: 'unmanaged-plugin' } };
+        }
+        return answer;
+    };
+    const plan = await service.prepareBatch(['plugin-a', 'plugin-b', 'plugin-c'].map(name => ({ name, version: '1.1.0' })));
+    const { operationId } = await service.commit(plan.ticket);
+    await service.jobs.get(operationId).work;
+    const record = service.operation(operationId).record;
+
+    assert.equal(record.outcome, 'restart-required');
+    assert.deepEqual(record.items.map(item => [item.name, item.status]), [
+        ['plugin-a', 'restart-required'],
+        ['plugin-b', 'restart-required'],
+        ['plugin-c', 'updated'],
+    ]);
+    assert.deepEqual(calls.filter(call => call[0] === 'update').map(call => call[1]), ['plugin-a@1.1.0', 'plugin-b@1.1.0', 'plugin-c@1.1.0']);
+    assert.equal(record.items[0].recoveryId, undefined, 'a verified restart handoff must not offer failure recovery');
+    assert.equal(record.items[1].recoveryId, undefined);
+
+    const pending = await readPendingRestarts(service.restartRoot);
+    assert.deepEqual(pending.map(entry => [entry.name, entry.installMode]), [
+        ['plugin-a', 'registry-spec'],
+        ['plugin-b', 'registry-spec'],
+    ]);
+    const listedBeforeRestart = await service.list();
+    assert.equal(listedBeforeRestart.restart.pendingItems.length, 2);
+    for (const name of ['plugin-a', 'plugin-b']) {
+        const entry = listedBeforeRestart.bundles.find(bundle => bundle.name === name);
+        assert.equal(entry.canUpdate, false);
+        assert.equal(entry.canRestore, false);
+        assert(entry.reasons.includes('restart-handoff-pending'), `${name} should explain pending restart, not unknown error`);
+    }
+
+    // Simulate a fresh DSH process by removing originPid from the persisted pending records.
+    await writePendingRestarts(service.restartRoot, pending.map(({ originPid: _pid, ...entry }) => entry));
+    const resumed = await service.resumePendingRestart();
+    assert.equal(resumed.outcome, 'applied');
+    assert.deepEqual(resumed.items.map(entry => [entry.name, entry.outcome]), [
+        ['plugin-a', 'applied'],
+        ['plugin-b', 'applied'],
+    ]);
+    assert.deepEqual(await readPendingRestarts(service.restartRoot), []);
+    assert.equal((await readRestartResult(service.restartRoot)).items.length, 2);
+
+    const listedAfterRestart = await service.list();
+    for (const name of ['plugin-a', 'plugin-b']) {
+        const entry = listedAfterRestart.bundles.find(bundle => bundle.name === name);
+        assert.equal(entry.canUpdate, true);
+        assert.equal(entry.canRollback, true);
+        assert.equal(entry.rollbackVersion, '1.0.0');
+    }
+});
+
+test('a real failure after an earlier restart-required still stops later targets and marks the batch failed', async t => {
+    const { service, manager, calls } = await serviceFixture(t, { names: ['plugin-a', 'plugin-b', 'plugin-c'] });
+    const update = manager.updateBundle.bind(manager);
+    manager.updateBundle = async (name, version, options) => {
+        if (name === 'plugin-a') {
+            const answer = await update(name, version, options);
+            return { ...answer, result: { ...answer.result, application: 'restart-required', changed: true, restartReason: 'unmanaged-plugin' } };
+        }
+        if (name === 'plugin-b') {
+            calls.push(['update', `${name}@${version}`, options?.requestId]);
+            return {
+                from: '1.0.0', to: version,
+                result: { application: 'failed', stage: 'enable', changed: true, error: { code: 'operation-error', diagnostic: 'activation crashed' } },
+                restore: { application: 'applied', stage: 'install', changed: true },
+            };
+        }
+        return update(name, version, options);
+    };
+    const plan = await service.prepareBatch(['plugin-a', 'plugin-b', 'plugin-c'].map(name => ({ name, version: '1.1.0' })));
+    const { operationId } = await service.commit(plan.ticket);
+    await service.jobs.get(operationId).work;
+    const record = service.operation(operationId).record;
+
+    assert.equal(record.outcome, 'failed', 'a failed item must never be masked by an earlier restart-required item');
+    assert.deepEqual(record.items.map(item => [item.name, item.status]), [
+        ['plugin-a', 'restart-required'],
+        ['plugin-b', 'failed'],
+        ['plugin-c', 'skipped'],
+    ]);
+    assert(!calls.some(call => call[1]?.includes('plugin-c')));
+    const pending = await readPendingRestarts(service.restartRoot);
+    assert.deepEqual(pending.map(entry => entry.name), ['plugin-a']);
+});
+
+test('an unapplied restart-required result (changed: false) still stops remaining items', async t => {
+    const { service, manager, calls } = await serviceFixture(t, { names: ['plugin-a', 'plugin-b'] });
+    const update = manager.updateBundle.bind(manager);
+    manager.updateBundle = async (name, version, options) => {
+        if (name === 'plugin-a') {
+            calls.push(['update', `${name}@${version}`, options?.requestId]);
+            return { from: '1.0.0', to: version, result: { application: 'restart-required', stage: 'remove', changed: false, restartReason: 'no-hmr' } };
+        }
+        return update(name, version, options);
+    };
+    const plan = await service.prepareBatch(['plugin-a', 'plugin-b'].map(name => ({ name, version: '1.1.0' })));
+    const { operationId } = await service.commit(plan.ticket);
+    await service.jobs.get(operationId).work;
+    const record = service.operation(operationId).record;
+
+    assert.equal(record.outcome, 'restart-required');
+    assert.deepEqual(record.items.map(item => [item.name, item.status]), [
+        ['plugin-a', 'restart-required'],
+        ['plugin-b', 'skipped'],
+    ]);
+    assert.deepEqual(await readPendingRestarts(service.restartRoot), []);
 });

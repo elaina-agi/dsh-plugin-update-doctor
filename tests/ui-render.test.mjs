@@ -468,3 +468,36 @@ test('an incompatible newer release stays out of batch selection and requires ex
     await new Promise(resolve => setImmediate(resolve));
     assert(requests.some(([, method, body]) => method === 'POST' && body?.action === 'commit' && body.ticket === 'ticket-incompat-1' && body.confirmIncompatibleExemption === true));
 });
+
+test('multiple pending or settled restart handoffs are all listed in the restart banner', async () => {
+    const pending = await renderPanel({ snapshot: { profile: 'desktop', runtimeVersion: '0.3.0-rc.2', bundles: [], history: [],
+        restart: {
+            pending: { name: 'plugin-a', from: '1.0.0', to: '1.1.0' },
+            pendingItems: [
+                { name: 'plugin-a', from: '1.0.0', to: '1.1.0' },
+                { name: 'plugin-b', from: '2.0.0', to: '2.1.0' },
+            ],
+            last: null,
+        } } });
+    const notice = byTestId(pending.tree, 'pud-restart');
+    assert(notice);
+    assert(text(notice).includes('plugin-a 1.0.0 → 1.1.0'));
+    assert(text(notice).includes('plugin-b 2.0.0 → 2.1.0'));
+
+    const done = await renderPanel({ snapshot: { profile: 'desktop', runtimeVersion: '0.3.0-rc.2', bundles: [], history: [],
+        restart: {
+            pending: null,
+            last: {
+                outcome: 'applied', name: 'plugin-a', from: '1.0.0', to: '1.1.0',
+                items: [
+                    { name: 'plugin-a', from: '1.0.0', to: '1.1.0', outcome: 'applied' },
+                    { name: 'plugin-b', from: '2.0.0', to: '2.1.0', outcome: 'applied' },
+                ],
+            },
+        } } });
+    const doneNotice = byTestId(done.tree, 'pud-restart');
+    assert(doneNotice);
+    assert(text(doneNotice).includes('重启后已完成'));
+    assert(text(doneNotice).includes('plugin-a 1.1.0'));
+    assert(text(doneNotice).includes('plugin-b 2.1.0'));
+});

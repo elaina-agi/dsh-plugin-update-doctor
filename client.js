@@ -477,7 +477,7 @@ window.__ModuleLoader__.load({
       rowDetails: 'Details',
       rows: 'Active / enabled Host rows',
       running: 'Updating selected plugins',
-      runningDetail: 'Replacement runs sequentially under your confirmed task policy. Failure or restart-required stops later targets; recorded recovery has its own result. New formal steps wait, but setup, prompt assembly, maintenance and external workers are not globally frozen.',
+      runningDetail: 'Replacement runs sequentially under your confirmed task policy. Failures or unknown outcomes stop later targets; verified updates that only need a Host restart continue so you can restart DSH once at the end. New formal steps wait, but setup, prompt assembly, maintenance and external workers are not globally frozen.',
       runtime: 'DSH version',
       'runtime.disabled': 'Disabled; generation code not executed',
       'runtime.unknown': 'Running generation unverified',
@@ -1079,7 +1079,7 @@ window.__ModuleLoader__.load({
       rowDetails: '详情',
       rows: '活跃 / 已启用宿主条目',
       running: '正在更新所选插件',
-      runningDetail: '按确认的任务政策逐项替换。失败或需重启时停止后续项，记录的恢复有独立结果；暂缓新正式步骤，不保证全局冻结创建、提示组装、维护或外部 Worker。',
+      runningDetail: '按确认的任务政策逐项替换。失败或结果未知时停止后续项；仅需重启宿主且磁盘已核验的项会继续更新剩余插件，方便全部完成后统一重启一次 DSH。暂缓新正式步骤，不保证全局冻结创建、提示组装、维护或外部 Worker。',
       runtime: 'DSH 版本',
       'runtime.disabled': '已停用；未执行代际代码',
       'runtime.unknown': '运行代际未核验',
@@ -1311,7 +1311,7 @@ window.__ModuleLoader__.load({
       if (states.version === 'up-to-date') return 'up-to-date';
       if (reasons.includes('dependency-runtime-reload-unverified')) return 'no-online-replacement';
       if (reasons.some(reason => ['host-dependency', 'host-runtime-dependencies', 'native-or-shared-runtime', 'core-service-takeover'].includes(reason))) return 'unavailable';
-      if (reasons.some(reason => ['restart-required', 'dependency-runtime-reload-unverified', 'unmanaged-plugin'].includes(reason))) return 'needs-restart';
+      if (reasons.some(reason => ['restart-required', 'restart-handoff-pending', 'dependency-runtime-reload-unverified', 'unmanaged-plugin'].includes(reason))) return 'needs-restart';
       if (reasons.some(reason => ['wsl-declaration-review-required', 'wsl-structure-changed', 'wsl-foreign-preset-module', 'peer-graph-change', 'dependency-graph-changed', 'declaration-changed'].includes(reason))) return 'unavailable';
       if ((item?.sourceKind && item.sourceKind !== 'registry') || reasons.includes('registry-updates-only')) return 'local-source';
       if (reasons.includes('no-compatible-stable-version')) return 'no-compatible';
@@ -2173,10 +2173,15 @@ unionGeneration ? h('div', { className: 'pud-note', 'data-testid': 'pud-union-ge
         h('details', null, h('summary', null, t('detail')), h(SourceDetails, { value: selfState, t, label: null }))) : null;
       const restart = snapshot?.restart;
       const restartPending = restart?.pending ?? null;
+      const restartPendingItems = array(restart?.pendingItems).length ? array(restart?.pendingItems) : restartPending ? [restartPending] : [];
       const restartLast = restart?.last ?? null;
-      const restartNotice = !restartPending && !restartLast ? null : h('div', { className: 'pud-note' + (restartLast && restartLast.outcome !== 'applied' ? ' pud-warning' : ''), role: 'status', 'data-testid': 'pud-restart' },
-        h('strong', null, restartPending ? t('restartPending') : t(restartLast.outcome === 'applied' ? 'restartApplied' : restartLast.outcome === 'rolled-back' ? 'restartRolledBack' : 'restartUnknown')),
-        h('span', { className: 'pud-muted pud-small' }, ' · ', (restartPending ?? restartLast).name, ' ', restartPending ? restartPending.from + ' → ' + restartPending.to : restartLast.outcome === 'rolled-back' ? restartLast.from : restartLast.to));
+      const restartLastItems = array(restartLast?.items).length ? array(restartLast?.items) : restartLast ? [restartLast] : [];
+      const restartSummaryText = restartPendingItems.length
+        ? restartPendingItems.map(entry => `${entry.name} ${entry.from} → ${entry.to}`).join(' · ')
+        : restartLastItems.map(entry => `${entry.name} ${entry.outcome === 'rolled-back' ? entry.from : entry.to}`).join(' · ');
+      const restartNotice = !restartPendingItems.length && !restartLast ? null : h('div', { className: 'pud-note' + (!restartPendingItems.length && restartLast && restartLast.outcome !== 'applied' ? ' pud-warning' : ''), role: 'status', 'data-testid': 'pud-restart' },
+        h('strong', null, restartPendingItems.length ? t('restartPending') : t(restartLast.outcome === 'applied' ? 'restartApplied' : restartLast.outcome === 'rolled-back' ? 'restartRolledBack' : 'restartUnknown')),
+        h('span', { className: 'pud-muted pud-small' }, ' · ', restartSummaryText));
       const header = h('header', { className: 'pud-header' },
         h('div', null, h('h1', null, t('title'), snapshot?.doctorVersion ? h('span', { className: 'pud-muted', style: { fontSize: 12, marginInlineStart: 10, fontWeight: 400 } }, 'v' + snapshot.doctorVersion) : null), h('p', { className: 'pud-subtitle pud-muted' }, t('intro')),
           h('div', { className: 'pud-meta pud-muted' }, h('span', null, t('profile') + ': ', valueOf(snapshot?.profile, t('noValue'))), h('span', null, t('runtime') + ': ', valueOf(snapshot?.runtimeVersion, t('noValue'))))),
